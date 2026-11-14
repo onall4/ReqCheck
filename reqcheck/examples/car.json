@@ -1,0 +1,33 @@
+{
+  "variables": [
+    {"name": "speed", "kind": "input", "type": "real", "unit": "km/h", "range": [0, 300], "synonyms": ["车速", "行驶速度"]},
+    {"name": "alert_enabled", "kind": "input", "type": "bool", "synonyms": ["提示功能开启"]},
+    {"name": "overspeed_alarm", "kind": "output", "type": "bool", "synonyms": ["超速报警"]},
+    {"name": "sound_light", "kind": "output", "type": "bool", "synonyms": ["声光提示"]}
+  ],
+  "assumptions": [
+    {
+      "id": "A1", "scope": "output", "source": "document",
+      "text": "超速报警属于声光提示的一种。",
+      "expr": {"op": "implies", "lhs": {"op": "var", "name": "overspeed_alarm"}, "rhs": {"op": "var", "name": "sound_light"}}
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1", "text": "车速超过 120 km/h 时，系统必须发出超速报警。",
+      "location": {"section": "2.1", "line": 1},
+      "pattern": "conditional",
+      "condition": {"op": ">", "lhs": {"op": "var", "name": "speed"}, "rhs": {"op": "const", "value": 120}},
+      "modality": "shall",
+      "response": {"op": "var", "name": "overspeed_alarm"}
+    },
+    {
+      "id": "R2", "text": "驾驶员关闭提示功能时，系统不得发出声光提示。",
+      "location": {"section": "2.1", "line": 2},
+      "pattern": "prohibition",
+      "condition": {"op": "not", "arg": {"op": "var", "name": "alert_enabled"}},
+      "modality": "shall_not",
+      "response": {"op": "var", "name": "sound_light"}
+    }
+  ]
+}

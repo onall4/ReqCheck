@@ -1,0 +1,66 @@
+{
+  "variables": [
+    {"name": "speed", "kind": "input", "type": "real", "unit": "km/h", "range": [0, 300], "synonyms": ["车速", "行驶速度"]},
+    {"name": "alert_enabled", "kind": "input", "type": "bool", "synonyms": ["提示功能开启"]},
+    {"name": "overspeed_alarm", "kind": "output", "type": "bool", "synonyms": ["超速报警"]},
+    {"name": "sound_light", "kind": "output", "type": "bool", "synonyms": ["声光提示"]},
+    {"name": "dashboard", "kind": "output", "type": "enum", "enum_values": ["normal", "warning", "off"], "synonyms": ["仪表盘状态"]}
+  ],
+  "assumptions": [
+    {
+      "id": "A1", "scope": "output", "source": "document",
+      "text": "超速报警属于声光提示的一种。",
+      "expr": {"op": "implies", "lhs": {"op": "var", "name": "overspeed_alarm"}, "rhs": {"op": "var", "name": "sound_light"}}
+    },
+    {
+      "id": "A2", "scope": "output", "source": "inferred", "confirmed": false,
+      "text": "（模型推测）仪表盘显示警告时会伴随声光提示。",
+      "expr": {"op": "implies",
+               "lhs": {"op": "==", "lhs": {"op": "var", "name": "dashboard"}, "rhs": {"op": "const", "value": "warning"}},
+               "rhs": {"op": "var", "name": "sound_light"}}
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1", "text": "车速超过 120 km/h 时，系统必须发出超速报警。",
+      "location": {"section": "2.1", "line": 1},
+      "pattern": "conditional",
+      "condition": {"op": ">", "lhs": {"op": "var", "name": "speed"}, "rhs": {"op": "const", "value": 120}},
+      "modality": "shall",
+      "response": {"op": "var", "name": "overspeed_alarm"}
+    },
+    {
+      "id": "R2", "text": "驾驶员关闭提示功能时，系统不得发出声光提示。",
+      "location": {"section": "2.1", "line": 2},
+      "pattern": "prohibition",
+      "condition": {"op": "not", "arg": {"op": "var", "name": "alert_enabled"}},
+      "modality": "shall_not",
+      "response": {"op": "var", "name": "sound_light"}
+    },
+    {
+      "id": "R3", "text": "车速超过 150 km/h 时，系统必须发出声光提示。",
+      "location": {"section": "2.2", "line": 1},
+      "pattern": "conditional",
+      "condition": {"op": ">", "lhs": {"op": "var", "name": "speed"}, "rhs": {"op": "const", "value": 150}},
+      "modality": "shall",
+      "response": {"op": "var", "name": "sound_light"}
+    },
+    {
+      "id": "R4", "text": "车速超过 120 km/h 时，仪表盘必须显示警告。",
+      "location": {"section": "2.3", "line": 1},
+      "pattern": "conditional",
+      "condition": {"op": ">", "lhs": {"op": "var", "name": "speed"}, "rhs": {"op": "const", "value": 120}},
+      "modality": "shall",
+      "response": {"op": "==", "lhs": {"op": "var", "name": "dashboard"}, "rhs": {"op": "const", "value": "warning"}}
+    },
+    {
+      "id": "R5", "text": "系统应及时提醒驾驶员。",
+      "location": {"section": "2.4", "line": 1},
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {"op": "var", "name": "sound_light"},
+      "status": "needs_clarification",
+      "issues": ["“及时”缺少可判定的时间界限", "未说明在什么条件下需要提醒"]
+    }
+  ]
+}
