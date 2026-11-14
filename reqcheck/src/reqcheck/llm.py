@@ -1,0 +1,168 @@
+"""LLM 接入层。
+
+流水线只依赖 LLMClient 协议，便于替换模型或在测试中使用 FakeClient。
+默认实现 AnthropicClient 调用 Claude；CachedClient 把每次请求和响应按内容哈希
+保存到磁盘，既节省费用，也让每条检测结论可以复查（选题报告 3.1 节）。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Callable, Optional, Protocol, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+class LLMClient(Protocol):
+    model_id: str
+
+    def complete(self, *, system: str, user: str, schema: Optional[dict] = None, tag: str = "",
+                 sample: int = 0) -> str:
+        """返回模型的文本输出。sample 用于多次采样：不同的 sample 视为不同的请求。"""
+        ...
+
+
+class AnthropicClient:
+    """调用 Claude Messages API。凭据从环境读取（ANTHROPIC_API_KEY 或 `ant auth login` 的配置）。"""
+
+    def __init__(self, model: str = "claude-opus-5-5", effort: str = "high", max_tokens: int = 16000,
+                 structured: bool = True):
+        import anthropic
+
+        self._anthropic = anthropic
+        self.client = anthropic.Anthropic()
+        self.model_id = model
+        self.effort = effort
+        self.max_tokens = max_tokens
+        self.structured = structured
+        self._schema_rejected: set[str] = set()
+
+    def _create(self, system: str, user: str, output_config: dict):
+        return self.client.beta.messages.create(
+            model=self.model_id,
+            max_tokens=self.max_tokens,
+            # 模型因安全分类器拒绝时，由服务端自动换用合适的模型重试
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            thinking={"type": "adaptive"},
+            output_config=output_config,
+            cache_control={"type": "ephemeral"},
+            system=system,
+            messages=[{"role": "user", "content": user}],
+        )
+
+    def complete(self, *, system: str, user: str, schema: Optional[dict] = None, tag: str = "",
+                 sample: int = 0) -> str:
+        a = self._anthropic
+        output_config: dict = {"effort": self.effort}
+        key = json.dumps(schema, sort_keys=True) if schema else ""
+        if schema and self.structured and key not in self._schema_rejected:
+            output_config["format"] = {"type": "json_schema", "schema": schema}
+        try:
+            try:
+                resp = self._create(system, user, output_config)
+            except a.BadRequestError:
+                if "format" not in output_config:
+                    raise
+                # 结构化输出不接受该 schema（如递归定义）时，退回为提示词约束 + 本地校验
+                self._schema_rejected.add(key)
+                output_config.pop("format")
+                resp = self._create(system, user, output_config)
+        except a.AuthenticationError as ex:
+            raise LLMError("Claude API 认证失败：请设置 ANTHROPIC_API_KEY 或运行 `ant auth login`") from ex
+        except TypeError as ex:
+            if "authentication" not in str(ex):
+                raise
+            raise LLMError("未找到 Claude API 凭据：请设置 ANTHROPIC_API_KEY 或运行 `ant auth login`") from ex
+        except a.RateLimitError as ex:
+            raise LLMError(f"Claude API 限流，请稍后重试：{ex.message}") from ex
+        except a.APIStatusError as ex:
+            raise LLMError(f"Claude API 错误（{ex.status_code}）：{ex.message}") from ex
+        except a.APIConnectionError as ex:
+            raise LLMError(f"无法连接 Claude API：{ex}") from ex
+
+        if resp.stop_reason == "refusal":
+            raise LLMError(f"[{tag}] 模型拒绝了该请求")
+        if resp.stop_reason == "max_tokens":
+            raise LLMError(f"[{tag}] 输出超过 max_tokens 被截断")
+        return "".join(b.text for b in resp.content if b.type == "text")
+
+
+class CachedClient:
+    """按 (模型, system, user, schema, sample) 的哈希缓存响应，并保存完整的输入输出。"""
+
+    def __init__(self, inner: LLMClient, cache_dir: str | Path = ".cache/llm"):
+        self.inner = inner
+        self.model_id = inner.model_id
+        self.dir = Path(cache_dir)
+
+    def complete(self, *, system: str, user: str, schema: Optional[dict] = None, tag: str = "",
+                 sample: int = 0) -> str:
+        payload = {"model": self.model_id, "system": system, "user": user, "schema": schema, "sample": sample}
+        key = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        path = self.dir / f"{key}.json"
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))["text"]
+        text = self.inner.complete(system=system, user=user, schema=schema, tag=tag, sample=sample)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        record = {"tag": tag, "model": self.model_id, "sample": sample, "system": system, "user": user, "text": text}
+        path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        return text
+
+
+class FakeClient:
+    """测试用：handler(tag, system, user, sample) -> 文本。"""
+
+    model_id = "fake"
+
+    def __init__(self, handler: Callable[[str, str, str, int], str]):
+        self.handler = handler
+        self.calls: list[dict] = []
+
+    def complete(self, *, system: str, user: str, schema: Optional[dict] = None, tag: str = "",
+                 sample: int = 0) -> str:
+        self.calls.append({"tag": tag, "system": system, "user": user, "sample": sample})
+        return self.handler(tag, system, user, sample)
+
+
+T = TypeVar("T", bound=BaseModel)
+
+_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S)
+
+
+def extract_json(text: str) -> str:
+    m = _FENCE.search(text)
+    if m:
+        text = m.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError("输出中没有 JSON 对象")
+    return text[start:end + 1]
+
+
+def ask_json(client: LLMClient, *, system: str, user: str, model: type[T], tag: str, sample: int = 0,
+             validate: Optional[Callable[[T], list[str]]] = None, max_attempts: int = 3) -> T:
+    """请求 JSON 输出并校验；不合法时带着错误信息重新生成（选题报告 3.2 节）。"""
+    schema = model.model_json_schema()
+    prompt = user
+    errors: list[str] = []
+    for _ in range(max_attempts):
+        text = client.complete(system=system, user=prompt, schema=schema, tag=tag, sample=sample)
+        try:
+            obj = model.model_validate_json(extract_json(text))
+        except (ValidationError, ValueError) as ex:
+            errors = [str(ex)[:3000]]
+        else:
+            errors = validate(obj) if validate else []
+            if not errors:
+                return obj
+        prompt = (f"{user}\n\n你上一次的输出存在以下问题，请修正后重新输出完整的 JSON：\n"
+                  + "\n".join(f"- {e}" for e in errors) + f"\n\n上一次的输出：\n{text}")
+    raise LLMError(f"[{tag}] {max_attempts} 次尝试后仍未得到合法输出：{'; '.join(errors)}")

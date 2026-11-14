@@ -150,15 +150,16 @@ class Assumption(_Node):
     scope: Literal["env", "output", "mixed"] = Field(
         description="env 只涉及输入；output 只涉及输出；mixed 同时涉及两者"
     )
-    expr: Expr
+    expr: Optional[Expr] = Field(default=None, description="无法形式化时为 null，并在 issues 中说明原因")
     text: str = Field(description="原文或推测依据")
     source: Literal["document", "inferred"] = "document"
     confirmed: bool = False
+    issues: list[str] = Field(default_factory=list)
 
     @property
     def usable(self) -> bool:
-        """文档明确给出，或推测后经用户确认的假设才参与求解。"""
-        return self.source == "document" or self.confirmed
+        """已形式化，且为文档明确给出或推测后经用户确认的假设才参与求解。"""
+        return self.expr is not None and (self.source == "document" or self.confirmed)
 
 
 class Location(_Node):
@@ -181,7 +182,7 @@ class Requirement(_Node):
     pattern: Literal["universal", "conditional", "prohibition"]
     condition: Optional[Expr] = Field(default=None, description="触发条件；首版只允许引用 input 变量")
     modality: Literal["shall", "shall_not"]
-    response: Expr = Field(description="系统输出约束；首版只允许引用 output 变量")
+    response: Optional[Expr] = Field(default=None, description="系统输出约束；首版只允许引用 output 变量")
     status: Literal["formalized", "needs_clarification", "out_of_scope"] = "formalized"
     issues: list[str] = Field(default_factory=list)
 

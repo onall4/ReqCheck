@@ -1,0 +1,213 @@
+"""ReqCheck 的 Streamlit 界面。运行：streamlit run src/reqcheck/app.py"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from reqcheck.check import check_spec
+from reqcheck.model import Assumption, Requirement, Spec
+from reqcheck.render import paraphrase
+from reqcheck.solve import Checker, Status
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+
+st.set_page_config(page_title="ReqCheck", layout="wide")
+ss = st.session_state
+ss.setdefault("spec", None)
+ss.setdefault("analysis", None)
+ss.setdefault("report", None)
+ss.setdefault("suggestions", {})
+
+
+def set_spec(spec: Spec, analysis=None) -> None:
+    ss.spec, ss.analysis, ss.report, ss.suggestions = spec, analysis, None, {}
+
+
+def get_client():
+    from reqcheck.llm import AnthropicClient, CachedClient
+
+    return CachedClient(AnthropicClient(model=ss.model, effort=ss.effort), ".cache/llm")
+
+
+# ---------------------------------------------------------------- 侧栏：输入
+with st.sidebar:
+    st.title("ReqCheck")
+    st.caption("基于大语言模型与 SMT 求解的需求冲突检测")
+    mode = st.radio("输入方式", ["加载需求模型（JSON）", "分析需求文档（需要 Claude API）"], key="mode")
+    if mode.startswith("加载"):
+        examples = sorted(p.name for p in EXAMPLES.glob("*.json"))
+        choice = st.selectbox("示例", examples, key="example")
+        if st.button("加载示例", key="load_example"):
+            set_spec(Spec.model_validate_json((EXAMPLES / choice).read_text(encoding="utf-8")))
+        up = st.file_uploader("或上传 spec.json", type="json")
+        if up is not None and st.button("加载上传的文件"):
+            set_spec(Spec.model_validate_json(up.getvalue()))
+    else:
+        st.text_input("模型", "claude-opus-5-5", key="model")
+        st.selectbox("effort", ["low", "medium", "high", "xhigh", "max"], index=2, key="effort")
+        samples = st.number_input("每条需求的翻译采样次数", 1, 5, 3)
+        doc = st.text_area("需求文档", (EXAMPLES / "car.md").read_text(encoding="utf-8"), height=300)
+        if st.button("开始分析", type="primary"):
+            from reqcheck.llm import LLMError
+            from reqcheck.pipeline import analyze
+
+            with st.status("分析中……", expanded=True) as status:
+                try:
+                    a = analyze(doc, get_client(), samples=int(samples), progress=st.write)
+                    set_spec(a.spec, a)
+                    status.update(label="分析完成", state="complete")
+                except (LLMError, ValueError) as ex:
+                    status.update(label=f"分析失败：{ex}", state="error")
+
+spec: Spec | None = ss.spec
+if spec is None:
+    st.info("请在左侧加载需求模型或分析需求文档。")
+    st.stop()
+
+if ss.analysis is not None and ss.analysis.notes:
+    with st.expander(f"分析过程中的提示（{len(ss.analysis.notes)}）"):
+        for n in ss.analysis.notes:
+            st.write(n)
+
+# ---------------------------------------------------------------- 1. 术语模型
+st.header("1 术语模型")
+st.dataframe(pd.DataFrame([{
+    "变量": v.name, "叫法": "、".join(v.synonyms), "类别": v.kind, "类型": v.type,
+    "单位": v.unit or "", "范围 / 取值": str(v.enum_values or v.range or ""), "来源": v.source,
+} for v in spec.variables]), hide_index=True, use_container_width=True)
+
+# ---------------------------------------------------------------- 2. 领域假设
+st.header("2 领域假设")
+new_asms: list[Assumption] = []
+for a in spec.assumptions:
+    cols = st.columns([1, 6])
+    if a.source == "inferred":
+        confirmed = cols[0].checkbox("确认", a.confirmed, key=f"confirm_{a.id}", disabled=a.expr is None)
+        a = a.model_copy(update={"confirmed": confirmed})
+    else:
+        cols[0].write("文档给出")
+    state = "未形式化：" + "；".join(a.issues) if a.expr is None else f"scope = {a.scope}"
+    cols[1].markdown(f"**{a.id}** {a.text}  \n<small>{state}</small>", unsafe_allow_html=True)
+    new_asms.append(a)
+if new_asms != spec.assumptions:
+    spec = spec.model_copy(update={"assumptions": new_asms})
+    ss.spec, ss.report, ss.suggestions = spec, None, {}
+
+# ---------------------------------------------------------------- 3. 需求核对
+st.header("3 需求核对")
+checks = ss.analysis.checks if ss.analysis is not None else {}
+for r in spec.requirements:
+    chk = checks.get(r.id)
+    warn = " ⚠" if chk and chk.flags else ""
+    with st.expander(f"{r.id} [{r.status}]{warn}　{r.text}", expanded=bool(warn)):
+        if r.status == "formalized":
+            st.markdown(f"**复述**：{paraphrase(r, spec)}")
+        else:
+            st.markdown("**待澄清 / 超出范围**：" + "；".join(r.issues))
+        if chk:
+            for f in chk.flags:
+                st.warning(f)
+            if chk.tests:
+                st.caption(f"独立测试用例：{sum(t.ok for t in chk.tests)}/{len(chk.tests)} 与译文一致（仅作辅助参考）")
+        edited = st.text_area("需求模型（可直接修改）", r.model_dump_json(indent=2, exclude_none=True),
+                              key=f"edit_{r.id}", height=200)
+        if st.button("保存修改", key=f"save_{r.id}"):
+            try:
+                new = Requirement.model_validate_json(edited)
+                trial = spec.model_copy(update={"requirements": [new if x.id == r.id else x
+                                                                 for x in spec.requirements]})
+                problems = [str(i) for i in check_spec(trial) if i.target == new.id]
+                if problems:
+                    st.error("；".join(problems))
+                else:
+                    ss.spec, ss.report, ss.suggestions = trial, None, {}
+                    st.rerun()
+            except ValueError as ex:
+                st.error(f"格式错误：{ex}")
+
+st.download_button("下载 spec.json", spec.model_dump_json(indent=2, exclude_none=True), "spec.json",
+                   "application/json")
+
+# ---------------------------------------------------------------- 4. 冲突检测
+st.header("4 冲突检测")
+issues = check_spec(spec)
+if issues:
+    st.error("静态校验未通过：\n\n" + "\n".join(f"- {i}" for i in issues))
+    st.stop()
+method = st.radio("场景搜索方法", ["cegis", "quantifier"], horizontal=True, key="method")
+if st.button("检测冲突", type="primary", key="run_check"):
+    ss.report, ss.suggestions = Checker(spec).run(method=method), {}
+
+report = ss.report
+if report is None:
+    st.stop()
+
+bg = report.background
+if bg.status != Status.CONSISTENT:
+    st.error(f"背景一致性检查未通过：{bg.detail}")
+    if bg.scene:
+        st.write("示例输入：", bg.scene.py())
+    st.stop()
+st.success("背景一致性：通过")
+
+vm = spec.var_map()
+for n, c in enumerate(report.conflicts, 1):
+    st.subheader(f"冲突 {n}")
+    st.markdown("**场景**：" + "，".join(f"{vm[k].label} = {v}{' ' + vm[k].unit if vm[k].unit else ''}"
+                                        for k, v in c.scene.py().items()))
+    for k, cs in enumerate(c.sets, 1):
+        box = st.container(border=True)
+        box.markdown(f"**最小冲突子集 {k}**")
+        for id_ in cs.ids:
+            it = spec.item(id_)
+            tag = "领域假设" if isinstance(it, Assumption) else (str(it.location) if it.location else "需求")
+            box.markdown(f"- **{id_}**（{tag}）:red-background[{it.text}]")
+        if cs.region.verified:
+            box.markdown(f"冲突区域（已证实）：**{cs.region.text(spec)}**")
+        else:
+            box.markdown(f"冲突区域：未证实（{cs.region.reason}），仅报告上述具体场景")
+        asm = [i for i in cs.ids if isinstance(spec.item(i), Assumption)]
+        if asm:
+            box.info(f"该冲突依赖领域假设 {'、'.join(asm)}，请结合领域知识核对 {'、'.join(asm)} 及相关需求；"
+                     "工具提供候选修改方案，不自动判定错误责任。")
+
+        key = f"{n}-{k}"
+        if box.button("生成修改建议（需要 Claude API）", key=f"suggest_{key}"):
+            from reqcheck.explain import explain_conflict, verify_fix
+            from reqcheck.llm import LLMError
+
+            if "model" not in ss:
+                ss.model, ss.effort = "claude-opus-5-5", "high"
+            try:
+                ex = explain_conflict(get_client(), spec, c.scene, cs)
+                ss.suggestions[key] = (ex, [verify_fix(spec, f, c.scene, method) for f in ex.fixes])
+            except LLMError as e:
+                box.error(str(e))
+        if key in ss.suggestions:
+            from reqcheck.explain import apply_fix
+
+            ex, verifs = ss.suggestions[key]
+            box.markdown(f"**解释**：{ex.explanation}")
+            for j, (fix, v) in enumerate(zip(ex.fixes, verifs), 1):
+                box.markdown(f"**方案 {j}**：{fix.description}" + (f"  \n修改后原文：{fix.new_text}" if fix.new_text else ""))
+                (box.success if v.resolves_scene and v.remaining_conflicts == 0 else box.warning)(v.summary())
+                if box.button("采用此方案", key=f"apply_{key}_{j}"):
+                    ss.spec, ss.report, ss.suggestions = apply_fix(spec, fix), None, {}
+                    st.rerun()
+
+final = report.final
+if final is not None and final.status == Status.NO_CONFLICT:
+    st.write("搜索结束：" + ("在已排除的冲突区域之外未发现其他冲突（不保证已找出全部冲突）。" if report.conflicts
+                         else "在已形式化的需求和已确认的背景约束范围内未发现冲突。"))
+elif final is not None and final.status == Status.UNKNOWN:
+    st.warning(f"未能判定：{final.detail}（不能视为无冲突）")
+for note in report.notes:
+    st.write(note)
+
+skipped = [r for r in spec.requirements if r.status != "formalized"] + [a for a in spec.assumptions if not a.usable]
+if skipped:
+    st.caption("未参与检测：" + "、".join(x.id for x in skipped))

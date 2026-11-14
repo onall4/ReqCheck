@@ -77,11 +77,16 @@ def render_report(report: Report, spec: Spec) -> str:
         out.append(note)
 
     skipped = [r for r in spec.requirements if r.status != "formalized"]
-    if skipped:
+    unused = [a for a in spec.assumptions if not a.usable]
+    if skipped or unused:
         out.append("")
-        out.append("未参与检测的需求：")
+        out.append("未参与检测的条目：")
         for r in skipped:
             why = "待澄清" if r.status == "needs_clarification" else "超出支持范围"
             extra = f" 问题：{'；'.join(r.issues)}" if r.issues else ""
             out.append(f"  - {r.id}（{why}）{r.text}{extra}")
+        for a in unused:
+            why = "未形式化" if a.expr is None else "推测假设，未经确认"
+            extra = f" 问题：{'；'.join(a.issues)}" if a.issues else ""
+            out.append(f"  - {a.id}（领域假设，{why}）{a.text}{extra}")
     return "\n".join(out).strip()

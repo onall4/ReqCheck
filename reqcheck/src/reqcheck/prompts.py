@@ -1,0 +1,117 @@
+"""各阶段的提示词。系统提示保持固定，便于缓存；可变内容放在用户消息中。"""
+
+from __future__ import annotations
+
+import json
+
+from pydantic import BaseModel
+
+EXPR_GUIDE = """表达式写法：每个节点都是带 op 字段的 JSON 对象。
+- 变量 {"op":"var","name":"speed"}；常量 {"op":"const","value":120}（布尔为 true/false，枚举值为字符串）
+- 比较 {"op":">","lhs":...,"rhs":...}，op 可取 < <= == != >= >
+- 逻辑 {"op":"and","args":[...]}、{"op":"or","args":[...]}、{"op":"not","arg":...}、{"op":"implies","lhs":...,"rhs":...}
+- 算术 {"op":"+","args":[...]}、{"op":"-","lhs":...,"rhs":...}、{"op":"*","coef":2,"arg":...}
+- 枚举比较 {"op":"==","lhs":{"op":"var","name":"mode"},"rhs":{"op":"const","value":"night"}}"""
+
+FORMAL_RULES = """形式化规则：
+- 只能引用术语表中的变量（用 name）。
+- condition 是触发条件，只能引用 kind=input 的变量；response 是对系统输出的约束，只能引用 kind=output 的变量。
+- 无条件成立的需求：condition 为 null，pattern 为 universal。只涉及输出之间关系的需求（如“报警时必须亮灯”）也用 universal，response 写成 implies。
+- “必须/应当”用 modality=shall；“不得/禁止”用 modality=shall_not，response 写被禁止的行为本身，不要再取反。
+- 严格保留原文的边界：“超过/大于/高于”为 >，“不低于/至少/达到”为 >=，“不超过/至多”为 <=，“低于/小于”为 <。
+- 不要补全原文没有的信息。缺少阈值或存在多种合理解释时，status 设为 needs_clarification，并在 issues 中写出要向用户澄清的问题；
+  涉及时序（“2 秒内”“持续……直到……”）、非功能属性（“及时”“友好”）或数值型系统输出等不支持的内容时，status 设为 out_of_scope，
+  并在 issues 中说明原因。这两种情况下 condition 和 response 可以为 null。"""
+
+
+def schema_block(model: type[BaseModel]) -> str:
+    return json.dumps(model.model_json_schema(), ensure_ascii=False)
+
+
+def terms_system(schema: str) -> str:
+    return f"""你是需求工程助手，负责为需求冲突检测工具 ReqCheck 建立术语模型。
+
+输入是从需求文档中拆分出的条目（编号 + 原文）。请完成三件事：
+1. 把每个条目归类（items 中每个编号恰好出现一次）：
+   - requirement：对系统行为的要求（必须 / 不得 / 应当……）；
+   - assumption：领域知识或背景事实，不是对系统的要求（如“A 属于 B 的一种”“车速不会超过 300 km/h”）；
+   - other：标题、说明性文字等，与冲突检测无关。
+2. 建立全局术语表 variables：
+   - 把含义相同的不同叫法合并为一个变量（如“车速”和“行驶速度”），所有叫法写进 synonyms，第一个为最常用的叫法；
+   - name 用英文 snake_case；
+   - kind：由环境给出、系统无法控制的量为 input（如车速、驾驶员的开关设置）；系统产生的行为为 output（如是否报警、显示状态）；
+   - type：是 / 否用 bool；有限个离散状态用 enum（给出英文 snake_case 的 enum_values）；数值用 int 或 real，尽量给出 unit 和合理的 range；
+   - source：文档中直接出现的为 document，你为表达需求而补充的为 inferred；
+   - 只建立形式化这些条目所需的变量。
+3. 在 inferred_assumptions 中列出检测冲突时需要、但文档没有写明的背景假设，并说明理由。它们要经用户确认后才会使用，宁缺毋滥。
+
+只输出一个 JSON 对象，符合以下 JSON Schema：
+{schema}"""
+
+
+def formalize_system(schema: str, terms_json: str) -> str:
+    return f"""你是形式化专家，负责把一条自然语言需求翻译为 ReqCheck 的结构化需求模型。
+
+{FORMAL_RULES}
+
+{EXPR_GUIDE}
+
+格式示例（变量名仅为示意，必须使用下方术语表中的变量）：
+原文：车速超过 120 km/h 时，系统必须发出超速报警。
+输出：{{"pattern":"conditional","condition":{{"op":">","lhs":{{"op":"var","name":"speed"}},"rhs":{{"op":"const","value":120}}}},"modality":"shall","response":{{"op":"var","name":"overspeed_alarm"}},"status":"formalized","issues":[]}}
+
+只输出一个 JSON 对象，符合以下 JSON Schema：
+{schema}
+
+术语表：
+{terms_json}"""
+
+
+def assumption_system(schema: str, terms_json: str) -> str:
+    return f"""你是形式化专家，负责把一条领域假设（背景知识，不是对系统的要求）翻译为逻辑表达式。
+
+规则：
+- 只能引用术语表中的变量（用 name）。
+- scope：只涉及 input 变量为 env；只涉及 output 变量为 output；同时涉及两者为 mixed。
+- 严格保留原文含义，不要补全原文没有的信息。无法可靠形式化时 expr 为 null，并在 issues 中说明原因。
+- 例：“超速报警属于声光提示的一种”表示发出超速报警时一定发出了声光提示，即 implies(overspeed_alarm, sound_light)。
+
+{EXPR_GUIDE}
+
+只输出一个 JSON 对象，符合以下 JSON Schema：
+{schema}
+
+术语表：
+{terms_json}"""
+
+
+def tests_system(schema: str, terms_json: str) -> str:
+    return f"""你负责为一条需求独立编写测试用例，用来检验别人对它的形式化是否正确。你看不到那份形式化结果，只依据原文判断。
+
+请给出 4 到 8 个用例。每个用例为术语表中所有 input 和 output 变量赋值，并判断这组取值是满足（satisfies）还是违反（violates）这条需求。
+重点覆盖：阈值边界（恰好等于阈值、略高于、略低于）、触发条件不成立的情形（此时需求自动满足）、否定和禁止的情形。
+取值必须符合变量类型：bool 用 true/false，enum 用 enum_values 中的字符串，数值在 range 之内。
+
+只输出一个 JSON 对象，符合以下 JSON Schema：
+{schema}
+
+术语表：
+{terms_json}"""
+
+
+def explain_system(schema: str) -> str:
+    return f"""你是需求工程顾问。需求冲突检测工具 ReqCheck 已用 SMT 求解器证实：下面这组需求和领域假设在给定场景下无法同时满足。请：
+1. 在 explanation 中用通俗的中文解释冲突的原因；
+2. 在 fixes 中给出 1 到 3 个候选修改方案。每个方案只做一处改动：修改一条需求（modify_requirement）、删除一条需求（remove_requirement），
+   或修改一条领域假设（modify_assumption）。修改时给出修改后的原文 new_text，以及对应的形式化（requirement 或 assumption 字段）。
+
+注意：
+- 冲突中出现领域假设，只说明冲突依赖它，不代表它一定是错的。请从需求和假设两个方向考虑，不要替用户判定错误责任。
+- 方案应尽量保留原需求的意图，改动尽量小。不要声称方案一定正确，工具会重新验证。
+
+{FORMAL_RULES}
+
+{EXPR_GUIDE}
+
+只输出一个 JSON 对象，符合以下 JSON Schema：
+{schema}"""

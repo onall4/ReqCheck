@@ -59,6 +59,8 @@ def _wrap(e: Expr, spec: Spec, paren_for: type) -> str:
 
 def paraphrase(r: Requirement, spec: Spec) -> str:
     """例：当 车速(speed) > 120 时，系统必须使「超速报警(overspeed_alarm)为真」成立。"""
+    if r.response is None:
+        return "（尚未形式化）"
     head = f"当 {render_bool(r.condition, spec)} 时" if r.condition is not None else "在任何情况下"
     modal = "必须使" if r.modality == "shall" else "不得使"
     return f"{head}，系统{modal}「{render_bool(r.response, spec)}」成立。"

@@ -124,6 +124,8 @@ def check_spec(spec: Spec, first_version: bool = True) -> list[Issue]:
 
     # 领域假设
     for a in spec.assumptions:
+        if a.expr is None:
+            continue
         if not typed(a.id, a.expr, "表达式"):
             continue
         used = free_vars(a.expr)
@@ -140,7 +142,9 @@ def check_spec(spec: Spec, first_version: bool = True) -> list[Issue]:
             extra = free_vars(r.condition) - inputs
             if first_version and extra:
                 issues.append(Issue(r.id, f"首版触发条件只能引用输入变量，实际引用了 {sorted(extra)}"))
-        if typed(r.id, r.response, "响应"):
+        if r.response is None:
+            issues.append(Issue(r.id, "已形式化的需求缺少响应"))
+        elif typed(r.id, r.response, "响应"):
             extra = free_vars(r.response) - outputs
             if first_version and extra:
                 issues.append(Issue(r.id, f"首版响应只能引用输出变量，实际引用了 {sorted(extra)}"))

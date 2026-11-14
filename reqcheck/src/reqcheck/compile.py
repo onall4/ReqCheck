@@ -147,6 +147,8 @@ class Compiled:
         return conj(self.output_ranges(y) + [f for _, f in self.background_named(y)])
 
     def requirement(self, r: Requirement, y: Env) -> z3.BoolRef:
+        if r.response is None:
+            raise ValueError(f"{r.id} 尚未形式化")
         env = {**self.x, **y}
         resp = self.expr(r.response, env)
         if r.modality == "shall_not":
