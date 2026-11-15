@@ -178,8 +178,17 @@ if issues:
     st.error("静态校验未通过：\n\n" + "\n".join(f"- {i}" for i in issues))
     st.stop()
 method = st.radio("场景搜索方法", ["cegis", "quantifier"], horizontal=True, key="method")
+enumerate_ = st.checkbox("同时穷举最小冲突子集（不超过 4 个条目，弥补继续搜索可能的遗漏）", value=True, key="enumerate")
 if st.button("检测冲突", type="primary", key="run_check"):
     ss.report, ss.suggestions = Checker(spec).run(method=method), {}
+    ss.enumerated = None
+    if enumerate_ and ss.report.background.status == Status.CONSISTENT:
+        from reqcheck.groundtruth import EnumerationUndetermined, minimal_conflicts
+
+        try:
+            ss.enumerated = minimal_conflicts(spec, 4)
+        except EnumerationUndetermined as ex:
+            ss.enumerated = str(ex)
 
 report = ss.report
 if report is None:
@@ -245,6 +254,20 @@ elif final is not None and final.status == Status.UNKNOWN:
     st.warning(f"未能判定：{final.detail}（不能视为无冲突）")
 for note in report.notes:
     st.write(note)
+
+enumerated = ss.get("enumerated")
+if isinstance(enumerated, str):
+    st.warning(f"穷举未能判定：{enumerated}（不能视为无冲突）")
+elif enumerated is not None:
+    order = [x.id for x in [*spec.requirements, *spec.assumptions]]
+    reported = {frozenset(cs.ids) for c in report.conflicts for cs in c.sets}
+    missed = [f for f in enumerated if f not in reported]
+    st.subheader("穷举结果")
+    st.write(f"不超过 4 个条目的最小冲突子集共 {len(enumerated)} 个" +
+             ("，全部已在上方报告。" if not missed else f"，其中 {len(missed)} 个未被场景搜索报告："))
+    for f in missed:
+        ids = sorted(f, key=order.index)
+        st.markdown("- " + "；".join(f"**{i}** :red-background[{spec.item(i).text}]" for i in ids))
 
 skipped = [r for r in spec.requirements if r.status != "formalized"] + [a for a in spec.assumptions if not a.usable]
 if skipped:

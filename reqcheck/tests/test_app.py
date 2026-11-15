@@ -36,3 +36,15 @@ def test_confirming_inferred_assumption_changes_result():
     at.button(key="run_check").click().run()
     assert not at.exception
     assert "- **A2**（领域假设）" in _text(at)  # A2 出现在冲突子集中
+
+
+def test_enumeration_shows_conflicts_missed_by_scene_search():
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    at.selectbox(key="example").set_value("car_extended.json")
+    at.button(key="load_example").click().run()
+    assert at.checkbox(key="enumerate").value is True
+    at.button(key="run_check").click().run()
+    assert not at.exception
+    text = _text(at)
+    assert "穷举结果" in "\n".join(h.value for h in at.subheader)
+    assert "未被场景搜索报告" in text and "**R3**" in text  # {R2, R3} 被场景搜索遗漏
