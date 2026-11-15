@@ -99,6 +99,42 @@ def score(pred: set[Conflict], gold: set[Conflict]) -> Score:
     return Score(len(pred & gold), len(pred - gold), len(gold - pred))
 
 
+def jaccard(a: Conflict, b: Conflict) -> float:
+    return len(a & b) / len(a | b) if a | b else 1.0
+
+
+@dataclass
+class LenientScore:
+    """宽松匹配：预测子集与真值子集的 Jaccard 相似度不低于阈值即算命中（报出冲突的一部分也算找到）。"""
+
+    pred_hit: int  # 能匹配到某个真值的预测数
+    n_pred: int
+    gold_hit: int  # 被某个预测匹配到的真值数
+    n_gold: int
+
+    @property
+    def precision(self) -> float:
+        return self.pred_hit / self.n_pred if self.n_pred else 1.0
+
+    @property
+    def recall(self) -> float:
+        return self.gold_hit / self.n_gold if self.n_gold else 1.0
+
+    @property
+    def f1(self) -> float:
+        p, r = self.precision, self.recall
+        return 2 * p * r / (p + r) if p + r else 0.0
+
+    def __add__(self, o: "LenientScore") -> "LenientScore":
+        return LenientScore(self.pred_hit + o.pred_hit, self.n_pred + o.n_pred, self.gold_hit + o.gold_hit,
+                            self.n_gold + o.n_gold)
+
+
+def score_lenient(pred: set[Conflict], gold: set[Conflict], threshold: float = 0.5) -> LenientScore:
+    return LenientScore(sum(any(jaccard(p, g) >= threshold for g in gold) for p in pred), len(pred),
+                        sum(any(jaccard(p, g) >= threshold for p in pred) for g in gold), len(gold))
+
+
 # ---------------------------------------------------------------- 被评估的系统
 
 
@@ -351,6 +387,22 @@ def render_markdown(cases: list[Case], results: list[SystemResult]) -> str:
             total = total + sc
             cells.append(_fmt(sc))
         lines.append(f"| {SYSTEMS[s]} | " + " | ".join(cells) + f" | {_fmt(total)} | {total.tp} / {total.fp} / {total.fn} |")
+
+    lines += ["", "## 冲突检测（宽松匹配：Jaccard ≥ 0.5，报出冲突的一部分也算找到）", "",
+              "| 系统 | " + " | ".join(c.name for c in cases) + " | 合计 |",
+              "| --- | " + " | ".join("---" for _ in cases) + " | --- |"]
+    for s in systems:
+        total_l = LenientScore(0, 0, 0, 0)
+        cells = []
+        for c in cases:
+            r = next((x for x in results if x.system == s and x.case == c.name), None)
+            if r is None:
+                cells.append("—")
+                continue
+            sl = score_lenient(r.predicted, set(c.conflicts))
+            total_l = total_l + sl
+            cells.append(_fmt(sl))
+        lines.append(f"| {SYSTEMS[s]} | " + " | ".join(cells) + f" | {_fmt(total_l)} |")
 
     types = sorted({t for c in cases for ts in c.types.values() for t in ts})
     lines += ["", "## 按冲突类型的召回率", "", "| 系统 | " + " | ".join(types) + " |",

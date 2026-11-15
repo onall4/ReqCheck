@@ -64,3 +64,14 @@ def test_queue_dump_and_answer_batch(tmp_path, capsys):
     assert main(["queue", "answer-batch", str(tmp_path / "a.jsonl"), "--cache-dir", str(tmp_path)]) == 0
     assert [r["tag"] for r in q.pending()] == ["terms"]
     assert q.complete(system="S-formalize", user="u2", tag="formalize:R1") in ('{"ok": 1}', "raw")
+
+
+def test_score_lenient():
+    from reqcheck.evaluation import score_lenient
+
+    gold = {frozenset({"R1", "R2", "R3"}), frozenset({"R4", "R5"})}
+    pred = {frozenset({"R1", "R2"}), frozenset({"R7", "R8"})}  # 部分命中一个、完全错一个
+    s = score_lenient(pred, gold)
+    assert (s.pred_hit, s.n_pred, s.gold_hit, s.n_gold) == (1, 2, 1, 2)
+    assert s.precision == s.recall == 0.5
+    assert score_lenient({frozenset({"R1"})}, gold).gold_hit == 0  # Jaccard 1/3 < 0.5
