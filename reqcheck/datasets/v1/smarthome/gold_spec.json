@@ -1,0 +1,392 @@
+{
+  "variables": [
+    {
+      "name": "temperature",
+      "kind": "input",
+      "type": "real",
+      "unit": "℃",
+      "range": [
+        -50.0,
+        80.0
+      ],
+      "synonyms": [
+        "室内温度",
+        "室温"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "window_open",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "窗户打开"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "away_mode",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "离家模式"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "smoke",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "检测到烟雾"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "night_silent",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "夜间静音模式"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "humidity",
+      "kind": "input",
+      "type": "real",
+      "unit": "%",
+      "range": [
+        0.0,
+        100.0
+      ],
+      "synonyms": [
+        "湿度"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "heater",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "暖气"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "cooler",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "空调制冷",
+        "冷气"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "alarm",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "报警器"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "sound",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "声响"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "dehumidifier",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "除湿机"
+      ],
+      "source": "document"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "R3",
+      "scope": "output",
+      "expr": {
+        "op": "not",
+        "arg": {
+          "op": "and",
+          "args": [
+            {
+              "op": "var",
+              "name": "heater"
+            },
+            {
+              "op": "var",
+              "name": "cooler"
+            }
+          ]
+        }
+      },
+      "text": "暖气与空调制冷不会同时开启。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R8",
+      "scope": "output",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "alarm"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "sound"
+        }
+      },
+      "text": "报警器启动时会发出声响。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R12",
+      "scope": "env",
+      "expr": {
+        "op": "and",
+        "args": [
+          {
+            "op": ">=",
+            "lhs": {
+              "op": "var",
+              "name": "temperature"
+            },
+            "rhs": {
+              "op": "const",
+              "value": -10
+            }
+          },
+          {
+            "op": "<=",
+            "lhs": {
+              "op": "var",
+              "name": "temperature"
+            },
+            "rhs": {
+              "op": "const",
+              "value": 45
+            }
+          }
+        ]
+      },
+      "text": "室内温度始终在 -10 ℃ 到 45 ℃ 之间。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "室内温度低于 16 ℃ 时，系统必须开启暖气。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "<",
+        "lhs": {
+          "op": "var",
+          "name": "temperature"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 16
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "heater"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R2",
+      "text": "室温高于 28 ℃ 时，系统必须开启空调制冷。",
+      "pattern": "conditional",
+      "condition": {
+        "op": ">",
+        "lhs": {
+          "op": "var",
+          "name": "temperature"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 28
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "cooler"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R4",
+      "text": "窗户打开时，系统不得开启暖气。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "window_open"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "heater"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R5",
+      "text": "离家模式下，系统不得开启冷气。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "away_mode"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "cooler"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R6",
+      "text": "检测到烟雾时，系统必须启动报警器。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "smoke"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "alarm"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R7",
+      "text": "夜间静音模式下，系统不得发出任何声响。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "night_silent"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "sound"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R9",
+      "text": "室内温度不低于 26 ℃ 时，系统必须关闭暖气。",
+      "pattern": "conditional",
+      "condition": {
+        "op": ">=",
+        "lhs": {
+          "op": "var",
+          "name": "temperature"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 26
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "not",
+        "arg": {
+          "op": "var",
+          "name": "heater"
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R10",
+      "text": "湿度达到 70% 及以上时，系统必须开启除湿机。",
+      "pattern": "conditional",
+      "condition": {
+        "op": ">=",
+        "lhs": {
+          "op": "var",
+          "name": "humidity"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 70
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "dehumidifier"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R11",
+      "text": "湿度不超过 70% 时，系统必须关闭除湿机。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "<=",
+        "lhs": {
+          "op": "var",
+          "name": "humidity"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 70
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "not",
+        "arg": {
+          "op": "var",
+          "name": "dehumidifier"
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R13",
+      "text": "系统应保证用户的舒适度。",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "“舒适度”是非功能属性"
+      ]
+    }
+  ]
+}

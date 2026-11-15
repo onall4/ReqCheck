@@ -76,6 +76,97 @@ def _print_suggestions(spec: Spec, report, client, method: str) -> None:
                 print(f"    验证：{v.summary()}")
 
 
+def _queue(args, p) -> int:
+    from .llm import QueueClient
+
+    q = QueueClient(args.cache_dir)
+    prefixes = [t for t in args.tags.split(",") if t]
+    items = [r for r in q.pending() if not prefixes or any(r["tag"].startswith(t) for t in prefixes)]
+    if args.action == "list":
+        for r in items:
+            print(f"{r['key']}  {r['tag']}  sample={r['sample']}")
+        print(f"共 {len(items)} 个待回答请求")
+        return 0
+    if args.action == "dump":
+        # 相同的系统提示只输出一次，便于作答者批量阅读
+        groups: dict[str, list[dict]] = {}
+        for r in items:
+            groups.setdefault(r["system"], []).append(r)
+        lines = [f"# 待回答请求（{len(items)} 个，{len(groups)} 种系统提示）", "",
+                 "回答写成 JSONL：每行 {\"key\": KEY, \"json\": 回答的 JSON 对象}，"
+                 "或 {\"key\": KEY, \"text\": 回答原文}；然后运行 queue answer-batch 文件名。", ""]
+        for n, (system, rs) in enumerate(groups.items(), 1):
+            lines += [f"## 系统提示 {n}", "", "````text", system, "````", ""]
+            for r in rs:
+                lines += [f"### KEY {r['key']}（{r['tag']}，sample={r['sample']}，使用系统提示 {n}）", "",
+                          "````text", r["user"], "````", ""]
+        text = "\n".join(lines)
+        if args.out:
+            Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out).write_text(text, encoding="utf-8")
+            print(f"已导出 {len(items)} 个请求到 {args.out}")
+        else:
+            print(text)
+        return 0
+    if not args.key:
+        p.error("需要提供 KEY 或文件")
+    if args.action == "show":
+        r = next((x for x in q.pending() if x["key"] == args.key), None)
+        if r is None:
+            print(f"待回答队列中没有 {args.key}", file=sys.stderr)
+            return 1
+        print(f"===== SYSTEM =====\n{r['system']}\n\n===== USER =====\n{r['user']}")
+        return 0
+    if args.action == "answer-batch":
+        done, errors = 0, []
+        for no, line in enumerate(Path(args.key).read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                rec = json.loads(line)
+                text = rec["text"] if "text" in rec else json.dumps(rec["json"], ensure_ascii=False)
+                q.answer(rec["key"], text)
+                done += 1
+            except (ValueError, KeyError) as ex:
+                errors.append(f"第 {no} 行：{ex}")
+        print(f"已写入 {done} 个回答" + (f"；{len(errors)} 行失败：" + "；".join(errors) if errors else ""))
+        return 1 if errors else 0
+    if not args.file:
+        p.error("answer 需要提供回答文件")
+    q.answer(args.key, Path(args.file).read_text(encoding="utf-8"))
+    print(f"已写入回答 {args.key}")
+    return 0
+
+
+def _eval(args) -> int:
+    from .evaluation import load_dataset, render_markdown, run, save_results, validate_case
+
+    cases = load_dataset(args.dataset)
+    if args.action == "validate":
+        ok = True
+        for c in cases:
+            missing, extra = validate_case(c, args.max_size)
+            state = "通过" if not missing and not extra else "不一致"
+            ok &= state == "通过"
+            print(f"{c.name}：{len(c.conflicts)} 个标注冲突，穷举（≤ {args.max_size} 个条目）{state}"
+                  + (f"；标注但不冲突 {[sorted(m) for m in missing]}" if missing else "")
+                  + (f"；冲突但未标注 {[sorted(e) for e in extra]}" if extra else ""))
+        return 0 if ok else 1
+    systems = [s for s in args.systems.split(",") if s]
+    needs_llm = any(s != "solver-on-gold" for s in systems)
+    client = _client(args) if needs_llm else None
+    results, pending = run(cases, systems, client, samples=args.samples,
+                           progress=lambda m: print(f"[{m}]", file=sys.stderr))
+    save_results(results, cases, args.out)
+    print(render_markdown(cases, results))
+    print(f"\n结果已保存到 {args.out}/report.md 和 results.json")
+    if pending:
+        print(f"\n有 {len(set(pending))} 个 LLM 请求等待回答，相关系统的结果尚未产生。"
+              f"作答后重新运行同一命令。", file=sys.stderr)
+        return PENDING_EXIT
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -97,7 +188,9 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("spec")
     pc.add_argument("--method", choices=["cegis", "quantifier"], default="cegis")
     pc.add_argument("--timeout", type=int, default=10_000, help="单次求解超时（毫秒）")
-    pc.add_argument("--suggest", action="store_true", help="为每个冲突生成并验证修改方案（需要 Claude API）")
+    pc.add_argument("--suggest", action="store_true", help="为每个冲突生成并验证修改方案（需要 LLM）")
+    pc.add_argument("--enumerate", type=int, nargs="?", const=4, default=0, metavar="N",
+                    help="另外穷举不超过 N 个条目（默认 4）的全部最小冲突子集，弥补继续搜索可能的遗漏")
     _add_llm_args(pc)
 
     pl = sub.add_parser("lint", help="静态校验并输出模板复述")
@@ -105,36 +198,28 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("schema", help="导出 JSON Schema")
 
     pq = sub.add_parser("queue", help="查看、回答待回答队列中的 LLM 请求")
-    pq.add_argument("action", choices=["list", "show", "answer"])
-    pq.add_argument("key", nargs="?")
+    pq.add_argument("action", choices=["list", "show", "answer", "dump", "answer-batch"])
+    pq.add_argument("key", nargs="?", help="show / answer：请求的 KEY；answer-batch：JSONL 文件")
     pq.add_argument("file", nargs="?", help="answer：包含回答原文的文件")
+    pq.add_argument("--tags", default="", help="只处理 tag 以这些前缀开头的请求，逗号分隔，如 terms,formalize")
+    pq.add_argument("--out", default=None, help="dump：输出文件（默认打印）")
     pq.add_argument("--cache-dir", default=".cache/llm")
+
+    pe = sub.add_parser("eval", help="评估：校验数据集真值、运行被评估的系统")
+    pe.add_argument("action", choices=["validate", "run"])
+    pe.add_argument("--dataset", default="datasets/v1")
+    pe.add_argument("--systems", default="reqcheck,reqcheck-enum,sat-only,solver-on-gold,llm-doc",
+                    help="逗号分隔：reqcheck, reqcheck-enum, sat-only, solver-on-gold, llm-doc, llm-pair")
+    pe.add_argument("--samples", type=int, default=3)
+    pe.add_argument("--max-size", type=int, default=5, help="validate：穷举的最大子集规模")
+    pe.add_argument("--out", default="out/eval")
+    _add_llm_args(pe)
     args = p.parse_args(argv)
 
     if args.cmd == "queue":
-        from .llm import QueueClient
-
-        q = QueueClient(args.cache_dir)
-        if args.action == "list":
-            items = q.pending()
-            for r in items:
-                print(f"{r['key']}  {r['tag']}  sample={r['sample']}")
-            print(f"共 {len(items)} 个待回答请求")
-            return 0
-        if not args.key:
-            p.error("需要提供 KEY")
-        if args.action == "show":
-            r = next((x for x in q.pending() if x["key"] == args.key), None)
-            if r is None:
-                print(f"待回答队列中没有 {args.key}", file=sys.stderr)
-                return 1
-            print(f"===== SYSTEM =====\n{r['system']}\n\n===== USER =====\n{r['user']}")
-            return 0
-        if not args.file:
-            p.error("answer 需要提供回答文件")
-        q.answer(args.key, Path(args.file).read_text(encoding="utf-8"))
-        print(f"已写入回答 {args.key}")
-        return 0
+        return _queue(args, p)
+    if args.cmd == "eval":
+        return _eval(args)
 
     if args.cmd == "schema":
         print(json.dumps(Spec.model_json_schema(), ensure_ascii=False, indent=2))
@@ -205,6 +290,16 @@ def main(argv: list[str] | None = None) -> int:
 
     report = Checker(spec, timeout_ms=args.timeout).run(method=args.method)
     print(render_report(report, spec))
+    if args.enumerate and report.background.status == Status.CONSISTENT:
+        from .groundtruth import minimal_conflicts
+
+        found = minimal_conflicts(spec, args.enumerate)
+        reported = {frozenset(cs.ids) for c in report.conflicts for cs in c.sets}
+        print(f"\n穷举不超过 {args.enumerate} 个条目的最小冲突子集：共 {len(found)} 个")
+        for f in found:
+            ids = sorted(f, key=lambda i: [r.id for r in spec.requirements + spec.assumptions].index(i))
+            mark = "" if f in reported else "（场景搜索未报告）"
+            print(f"  - {', '.join(ids)}{mark}")
     if args.suggest and report.conflicts and report.background.status == Status.CONSISTENT:
         _print_suggestions(spec, report, _client(args), args.method)
     return 0

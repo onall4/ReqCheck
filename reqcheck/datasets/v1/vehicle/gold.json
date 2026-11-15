@@ -1,0 +1,78 @@
+{
+  "domain": "vehicle",
+  "items": {
+    "R1": "requirement",
+    "R2": "requirement",
+    "R3": "assumption",
+    "R4": "requirement",
+    "R5": "requirement",
+    "R6": "requirement",
+    "R7": "assumption",
+    "R8": "requirement",
+    "R9": "requirement",
+    "R10": "requirement",
+    "R11": "assumption",
+    "R12": "unsupported"
+  },
+  "conflicts": [
+    {
+      "ids": [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      "types": [
+        "multi",
+        "assumption"
+      ]
+    },
+    {
+      "ids": [
+        "R2",
+        "R4"
+      ],
+      "types": [
+        "direct",
+        "terminology"
+      ]
+    },
+    {
+      "ids": [
+        "R2",
+        "R6",
+        "R7"
+      ],
+      "types": [
+        "multi",
+        "assumption"
+      ]
+    },
+    {
+      "ids": [
+        "R6",
+        "R8"
+      ],
+      "types": [
+        "direct"
+      ]
+    },
+    {
+      "ids": [
+        "R9",
+        "R10"
+      ],
+      "types": [
+        "boundary"
+      ]
+    }
+  ],
+  "distractors": [
+    {
+      "ids": [
+        "R1",
+        "R5"
+      ],
+      "note": "条件互斥（> 120 与 ≤ 120），不冲突"
+    }
+  ]
+}

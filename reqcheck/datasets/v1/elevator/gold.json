@@ -1,0 +1,86 @@
+{
+  "domain": "elevator",
+  "items": {
+    "R1": "requirement",
+    "R2": "requirement",
+    "R3": "requirement",
+    "R4": "requirement",
+    "R5": "requirement",
+    "R6": "assumption",
+    "R7": "requirement",
+    "R8": "requirement",
+    "R9": "requirement",
+    "R10": "assumption",
+    "R11": "unsupported"
+  },
+  "conflicts": [
+    {
+      "ids": [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      "types": [
+        "multi"
+      ]
+    },
+    {
+      "ids": [
+        "R4",
+        "R5",
+        "R6"
+      ],
+      "types": [
+        "multi",
+        "assumption"
+      ]
+    },
+    {
+      "ids": [
+        "R7",
+        "R8"
+      ],
+      "types": [
+        "boundary"
+      ]
+    },
+    {
+      "ids": [
+        "R2",
+        "R7"
+      ],
+      "types": [
+        "direct"
+      ]
+    },
+    {
+      "ids": [
+        "R1",
+        "R3",
+        "R8"
+      ],
+      "types": [
+        "multi"
+      ]
+    },
+    {
+      "ids": [
+        "R8",
+        "R9"
+      ],
+      "types": [
+        "direct",
+        "terminology"
+      ]
+    }
+  ],
+  "distractors": [
+    {
+      "ids": [
+        "R2",
+        "R9"
+      ],
+      "note": "由环境假设 R10 排除（消防与检修不会同时开启），不冲突"
+    }
+  ]
+}

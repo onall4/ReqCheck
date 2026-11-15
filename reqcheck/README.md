@@ -55,6 +55,11 @@ python -m venv .venv
 # 人工核对、修改 out/spec.json 后重新检测
 .venv/Scripts/python -m reqcheck check out/spec.json
 .venv/Scripts/python -m reqcheck check examples/car.json --method quantifier
+.venv/Scripts/python -m reqcheck check examples/car_extended.json --enumerate   # 另外穷举最小冲突子集
+
+# 评估：校验数据集真值；运行各系统并输出 out/eval/report.md
+.venv/Scripts/python -m reqcheck eval validate
+.venv/Scripts/python -m reqcheck eval run --systems reqcheck,reqcheck-enum,sat-only,solver-on-gold,llm-doc,llm-pair
 
 .venv/Scripts/python -m reqcheck lint examples/car.json     # 静态校验 + 模板复述
 .venv/Scripts/python -m reqcheck schema                     # 导出 JSON Schema
@@ -86,7 +91,11 @@ LLM 的每次请求和响应都按内容哈希缓存在 `.cache/llm/`（含完�
 | `src/reqcheck/pipeline.py` | 端到端流水线 | 3.1 |
 | `src/reqcheck/report.py` | 中文文本报告 | 3.6 |
 | `src/reqcheck/app.py` | Streamlit 界面 | 3.6 |
+| `src/reqcheck/groundtruth.py` | 穷举最小冲突子集（评估真值、`check --enumerate`） | 4.2 |
+| `src/reqcheck/evaluation.py` | 评估：数据集、被评估的系统、对照组、指标与报告 | 第 5 节 |
 | `examples/` | 车载提醒系统示例（原始文档与需求模型） | 第 1 节 |
+| `datasets/v1/` | 构造数据集：文档、标准需求模型、真值（`build_gold.py` 生成） | 5.2 |
+| `results/` | 评估结果存档 | 第 5 节 |
 
 ## 示例说明
 

@@ -1,0 +1,66 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from reqcheck.__main__ import main
+from reqcheck.evaluation import (Score, load_dataset, predict_enumeration, predict_sat_only, predict_scene_search,
+                                 render_markdown, run, score, validate_case)
+
+DATASET = Path(__file__).resolve().parent.parent / "datasets" / "v1"
+
+
+@pytest.fixture(scope="module")
+def cases():
+    return load_dataset(DATASET)
+
+
+def test_dataset_ground_truth_is_exact(cases):
+    """标注的冲突必须与标准需求模型穷举出的最小冲突子集完全一致。"""
+    assert [c.name for c in cases] == ["elevator", "smarthome", "vehicle"]
+    for c in cases:
+        assert validate_case(c, max_size=4) == ([], [])
+
+
+def test_score():
+    a, b, c = frozenset("a"), frozenset("b"), frozenset("c")
+    s = score({a, b}, {b, c})
+    assert (s.tp, s.fp, s.fn) == (1, 1, 1) and s.precision == s.recall == s.f1 == 0.5
+    assert (Score(0, 0, 0)).precision == 1.0
+    assert (s + s).tp == 2
+
+
+def test_systems_on_gold_models(cases):
+    for c in cases:
+        assert predict_enumeration(c, c.gold_spec) == set(c.conflicts)  # 穷举：完整
+        assert predict_sat_only(c, c.gold_spec) == set()  # 整体可满足：消融版报告“无冲突”
+    vehicle = next(c for c in cases if c.name == "vehicle")
+    missed = set(vehicle.conflicts) - predict_scene_search(vehicle, vehicle.gold_spec)
+    assert missed == {frozenset({"R2", "R4"})}  # 继续搜索的已知限制（报告 3.5 节）
+
+
+def test_run_and_report(cases):
+    results, pending = run(cases, ["solver-on-gold"], client=None)
+    assert pending == [] and len(results) == 3
+    md = render_markdown(cases, results)
+    assert "参考：标准需求模型 + 场景搜索" in md and "误报的干扰项" in md
+
+
+def test_queue_dump_and_answer_batch(tmp_path, capsys):
+    from reqcheck.llm import PendingLLM, QueueClient
+
+    q = QueueClient(tmp_path)
+    for tag, user in [("terms", "u1"), ("formalize:R1", "u2"), ("formalize:R2", "u3")]:
+        with pytest.raises(PendingLLM):
+            q.complete(system="S-" + tag.split(":")[0], user=user, tag=tag)
+    out = tmp_path / "batch.md"
+    assert main(["queue", "dump", "--tags", "formalize", "--out", str(out), "--cache-dir", str(tmp_path)]) == 0
+    text = out.read_text(encoding="utf-8")
+    assert text.count("## 系统提示") == 1 and text.count("### KEY") == 2 and "S-terms" not in text
+
+    keys = [r["key"] for r in q.pending() if r["tag"].startswith("formalize")]
+    lines = [json.dumps({"key": keys[0], "json": {"ok": 1}}), json.dumps({"key": keys[1], "text": "raw"})]
+    (tmp_path / "a.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    assert main(["queue", "answer-batch", str(tmp_path / "a.jsonl"), "--cache-dir", str(tmp_path)]) == 0
+    assert [r["tag"] for r in q.pending()] == ["terms"]
+    assert q.complete(system="S-formalize", user="u2", tag="formalize:R1") in ('{"ok": 1}', "raw")

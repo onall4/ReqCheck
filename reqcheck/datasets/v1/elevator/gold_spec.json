@@ -1,0 +1,314 @@
+{
+  "variables": [
+    {
+      "name": "fire_mode",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "消防模式"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "overload",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "检测到超载"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "night_mode",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "夜间节能模式"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "load",
+      "kind": "input",
+      "type": "real",
+      "unit": "kg",
+      "range": [
+        0.0,
+        2000.0
+      ],
+      "synonyms": [
+        "载重"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "call_pressed",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "有乘客按下楼层按钮"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "maintenance",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "检修模式"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "door_open",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "电梯门打开"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "moving",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "电梯运行",
+        "轿厢移动"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "overload_buzzer",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "超载蜂鸣"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "buzzer",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "蜂鸣声"
+      ],
+      "source": "document"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "R6",
+      "scope": "output",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "overload_buzzer"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "buzzer"
+        }
+      },
+      "text": "超载蜂鸣属于蜂鸣声的一种。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R10",
+      "scope": "env",
+      "expr": {
+        "op": "not",
+        "arg": {
+          "op": "and",
+          "args": [
+            {
+              "op": "var",
+              "name": "fire_mode"
+            },
+            {
+              "op": "var",
+              "name": "maintenance"
+            }
+          ]
+        }
+      },
+      "text": "消防模式与检修模式不会同时开启。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "电梯门打开时，电梯不得运行。",
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "door_open"
+        },
+        "rhs": {
+          "op": "not",
+          "arg": {
+            "op": "var",
+            "name": "moving"
+          }
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R2",
+      "text": "消防模式下，电梯必须运行。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "fire_mode"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "moving"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R3",
+      "text": "检测到超载时，电梯门必须保持打开。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "overload"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "door_open"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R4",
+      "text": "检测到超载时，电梯必须发出超载蜂鸣。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "overload"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "overload_buzzer"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R5",
+      "text": "夜间节能模式下，电梯不得发出蜂鸣声。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "night_mode"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "buzzer"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R7",
+      "text": "载重达到 1000 kg 及以上时，电梯不得运行。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": ">=",
+        "lhs": {
+          "op": "var",
+          "name": "load"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 1000
+        }
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "moving"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R8",
+      "text": "载重不超过 1000 kg 且有乘客按下楼层按钮时，电梯必须运行。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "<=",
+            "lhs": {
+              "op": "var",
+              "name": "load"
+            },
+            "rhs": {
+              "op": "const",
+              "value": 1000
+            }
+          },
+          {
+            "op": "var",
+            "name": "call_pressed"
+          }
+        ]
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "moving"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R9",
+      "text": "检修模式下，轿厢不得移动。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "maintenance"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "moving"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R11",
+      "text": "电梯运行应平稳舒适。",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "“平稳舒适”是非功能属性"
+      ]
+    }
+  ]
+}

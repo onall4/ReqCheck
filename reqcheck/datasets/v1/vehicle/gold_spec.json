@@ -1,0 +1,316 @@
+{
+  "variables": [
+    {
+      "name": "speed",
+      "kind": "input",
+      "type": "real",
+      "unit": "km/h",
+      "range": [
+        0.0,
+        300.0
+      ],
+      "synonyms": [
+        "车速",
+        "行驶速度"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "prompt_off",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "驾驶员关闭提示功能"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "fatigue",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "驾驶员疲劳"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "reverse_gear",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "挂倒挡"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "overspeed_alarm",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "超速报警"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "sound_light",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "声光提示"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "fatigue_reminder",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "疲劳提醒"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "warning_light",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "警示灯"
+      ],
+      "source": "document"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "R3",
+      "scope": "output",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "overspeed_alarm"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "sound_light"
+        }
+      },
+      "text": "超速报警属于声光提示的一种。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R7",
+      "scope": "output",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "fatigue_reminder"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "sound_light"
+        }
+      },
+      "text": "疲劳提醒属于声光提示的一种。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R11",
+      "scope": "env",
+      "expr": {
+        "op": "<=",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 250
+        }
+      },
+      "text": "车速不会超过 250 km/h。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "车速超过 120 km/h 时，系统必须发出超速报警。",
+      "pattern": "conditional",
+      "condition": {
+        "op": ">",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 120
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "overspeed_alarm"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R2",
+      "text": "驾驶员关闭提示功能时，系统不得发出声光提示。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "prompt_off"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "sound_light"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R4",
+      "text": "行驶速度达到 150 km/h 及以上时，系统必须发出声光提示。",
+      "pattern": "conditional",
+      "condition": {
+        "op": ">=",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 150
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "sound_light"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R5",
+      "text": "车速不超过 120 km/h 时，系统不得发出超速报警。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "<=",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 120
+        }
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "overspeed_alarm"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R6",
+      "text": "检测到驾驶员疲劳时，系统必须发出疲劳提醒。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "fatigue"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "fatigue_reminder"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R8",
+      "text": "车辆挂倒挡时，系统不得发出疲劳提醒。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "reverse_gear"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "fatigue_reminder"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R9",
+      "text": "车速不低于 30 km/h 时，仪表盘必须点亮警示灯。",
+      "pattern": "conditional",
+      "condition": {
+        "op": ">=",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 30
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "warning_light"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R10",
+      "text": "车速不超过 30 km/h 时，仪表盘不得点亮警示灯。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "<=",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 30
+        }
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "warning_light"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R12",
+      "text": "系统应在必要时及时提醒驾驶员。",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "“及时”“必要时”缺少可判定的语义"
+      ]
+    }
+  ]
+}

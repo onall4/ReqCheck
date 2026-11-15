@@ -1,0 +1,76 @@
+{
+  "domain": "smarthome",
+  "items": {
+    "R1": "requirement",
+    "R2": "requirement",
+    "R3": "assumption",
+    "R4": "requirement",
+    "R5": "requirement",
+    "R6": "requirement",
+    "R7": "requirement",
+    "R8": "assumption",
+    "R9": "requirement",
+    "R10": "requirement",
+    "R11": "requirement",
+    "R12": "assumption",
+    "R13": "unsupported"
+  },
+  "conflicts": [
+    {
+      "ids": [
+        "R1",
+        "R4"
+      ],
+      "types": [
+        "direct"
+      ]
+    },
+    {
+      "ids": [
+        "R2",
+        "R5"
+      ],
+      "types": [
+        "direct",
+        "terminology"
+      ]
+    },
+    {
+      "ids": [
+        "R6",
+        "R7",
+        "R8"
+      ],
+      "types": [
+        "multi",
+        "assumption"
+      ]
+    },
+    {
+      "ids": [
+        "R10",
+        "R11"
+      ],
+      "types": [
+        "boundary"
+      ]
+    }
+  ],
+  "distractors": [
+    {
+      "ids": [
+        "R1",
+        "R9"
+      ],
+      "note": "条件互斥（< 16 与 ≥ 26），不冲突"
+    },
+    {
+      "ids": [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      "note": "R1 与 R2 的条件互斥，R3 不会被触发"
+    }
+  ]
+}
