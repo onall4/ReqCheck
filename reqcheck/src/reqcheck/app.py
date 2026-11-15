@@ -10,7 +10,7 @@ import streamlit as st
 
 from reqcheck.check import check_spec
 from reqcheck.model import Assumption, Requirement, Spec
-from reqcheck.render import paraphrase
+from reqcheck.render import boundary_notes, paraphrase
 from reqcheck.solve import Checker, Status
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
@@ -80,6 +80,10 @@ with st.sidebar:
                     status.update(label=f"分析失败：{ex}", state="error")
 
 spec: Spec | None = ss.spec
+if spec is not None and type(spec) is not Spec:
+    # Streamlit 热重载模块后，session 里是旧类的实例：用当前的类重新构造，并清掉依赖旧对象的检测结果
+    spec = ss.spec = Spec.model_validate(spec.model_dump())
+    ss.report, ss.suggestions = None, {}
 if spec is None:
     st.info("请在左侧加载需求模型或分析需求文档。")
     st.stop()
@@ -91,10 +95,20 @@ if ss.analysis is not None and ss.analysis.notes:
 
 # ---------------------------------------------------------------- 1. 术语模型
 st.header("1 术语模型")
+def _domain(v) -> str:
+    if v.enum_values:
+        return " / ".join(v.enum_values)
+    if v.range:
+        lo, hi = (int(b) if float(b).is_integer() else b for b in v.range)
+        return f"[{lo}, {hi}]"
+    return ""
+
+
 st.dataframe(pd.DataFrame([{
     "变量": v.name, "叫法": "、".join(v.synonyms), "类别": v.kind, "类型": v.type,
-    "单位": v.unit or "", "范围 / 取值": str(v.enum_values or v.range or ""), "来源": v.source,
-} for v in spec.variables]), hide_index=True, use_container_width=True)
+    "单位": v.unit or "", "范围 / 取值": _domain(v), "来源": v.source,
+} for v in spec.variables]), hide_index=True, use_container_width=True,
+    column_config={"范围 / 取值": st.column_config.TextColumn(width="large")})
 
 # ---------------------------------------------------------------- 2. 领域假设
 st.header("2 领域假设")
@@ -122,6 +136,8 @@ for r in spec.requirements:
     with st.expander(f"{r.id} [{r.status}]{warn}　{r.text}", expanded=bool(warn)):
         if r.status == "formalized":
             st.markdown(f"**复述**：{paraphrase(r, spec)}")
+            for b in boundary_notes(r, spec):
+                st.markdown(f"<small>边界：{b}</small>", unsafe_allow_html=True)
         else:
             st.markdown("**待澄清 / 超出范围**：" + "；".join(r.issues))
         if chk:
@@ -129,6 +145,13 @@ for r in spec.requirements:
                 st.warning(f)
             if chk.tests:
                 st.caption(f"独立测试用例：{sum(t.ok for t in chk.tests)}/{len(chk.tests)} 与译文一致（仅作辅助参考）")
+                verdict = {"satisfies": "满足", "violates": "违反", "undetermined": "无法确定（取值不全）",
+                           "invalid": "取值矛盾", "unknown": "未能判定"}
+                st.dataframe(pd.DataFrame([{
+                    "用例": t.case.description,
+                    "期望": verdict[t.case.verdict], "译文": verdict[t.actual], "一致": "✓" if t.ok else "✗",
+                    "取值": "，".join(f"{a.name}={a.value}" for a in t.case.assignment),
+                } for t in chk.tests]), hide_index=True, use_container_width=True, key=f"tests_{r.id}")
         edited = st.text_area("需求模型（可直接修改）", r.model_dump_json(indent=2, exclude_none=True),
                               key=f"edit_{r.id}", height=200)
         if st.button("保存修改", key=f"save_{r.id}"):

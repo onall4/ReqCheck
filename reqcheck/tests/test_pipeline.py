@@ -172,3 +172,28 @@ def test_queue_rounds_match_direct_run(tmp_path, analysis):
     assert rounds[3] == ["tests:R1", "tests:R2"]
     assert result.spec == analysis.spec
     assert q.pending() == []
+
+
+def test_solver_unknown_is_reported_as_undetermined(analysis, monkeypatch):
+    """求解返回 unknown 时，测试用例与等价性检查都报告“未能判定”，不当作一致或等价。"""
+    import z3
+
+    from fake_llm import R1_GE, R1_OK
+    from reqcheck.extract import RequirementDraft
+    from reqcheck.verify import RequirementCheck, TestSuite, compare_samples, run_tests
+
+    spec = analysis.spec
+    r1 = spec.item("R1")
+    samples = [RequirementDraft(**d).to_requirement("R1", r1.text, r1.location) for d in (R1_OK, R1_GE)]
+    suite = TestSuite.model_validate({"cases": [{"description": "c", "verdict": "satisfies", "assignment": [
+        {"name": "speed", "value": 130}, {"name": "overspeed_alarm", "value": True}]}]})
+
+    monkeypatch.setattr(z3.Solver, "check", lambda self, *a: z3.unknown)
+    results = run_tests(spec, r1, suite)
+    assert [t.actual for t in results] == ["unknown"]
+    cmp_ = compare_samples(spec, samples)
+    assert cmp_.disagreements == [] and cmp_.undetermined == [(0, 1)]
+
+    chk = RequirementCheck("R1", "", tests=results, undetermined_pairs=cmp_.undetermined)
+    assert any("测试用例未能判定" in f for f in chk.flags)
+    assert any("等价性未能判定" in f for f in chk.flags)

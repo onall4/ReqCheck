@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .check import check_spec
 from .model import Spec
-from .render import paraphrase
+from .render import boundary_notes, paraphrase
 from .report import render_report
 from .solve import Checker, Status
 
@@ -169,6 +169,9 @@ def main(argv: list[str] | None = None) -> int:
             chk = a.checks[r.id]
             print(f"{r.id}  原文：{r.text}")
             print(f"     复述：{chk.paraphrase}" if r.status == "formalized" else f"     状态：{r.status} {r.issues}")
+            if r.status == "formalized":
+                for b in boundary_notes(r, spec):
+                    print(f"     边界：{b}")
             for f in chk.flags:
                 print(f"     ⚠ {f}")
         for a_ in spec.assumptions:
@@ -196,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         for r in spec.formalized():
             print(f"{r.id}  原文：{r.text}")
             print(f"     复述：{paraphrase(r, spec)}")
+            for b in boundary_notes(r, spec):
+                print(f"     边界：{b}")
         return 0
 
     report = Checker(spec, timeout_ms=args.timeout).run(method=args.method)

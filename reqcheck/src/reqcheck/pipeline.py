@@ -38,7 +38,8 @@ class Analysis:
             "terms": self.terms.model_dump(mode="json"),
             "checks": {k: {"paraphrase": c.paraphrase, "flags": c.flags,
                            "tests": [{"case": t.case.model_dump(), "actual": t.actual} for t in c.tests],
-                           "disagreements": [asdict(d) for d in c.disagreements]}
+                           "disagreements": [asdict(d) for d in c.disagreements],
+                           "undetermined_pairs": c.undetermined_pairs}
                        for k, c in self.checks.items()},
             "notes": self.notes,
         }
@@ -149,7 +150,9 @@ def analyze(text: str, client: LLMClient, samples: int = 3, tests: bool = True,
                 chk.errors.append(f"测试用例生成失败：{ex}")
         if len(sample_sets.get(r.id, [])) > 1:
             try:
-                chk.disagreements, chk.status_mismatch = compare_samples(spec, sample_sets[r.id])
+                cmp = compare_samples(spec, sample_sets[r.id])
+                chk.disagreements, chk.status_mismatch, chk.undetermined_pairs = (
+                    cmp.disagreements, cmp.status_mismatch, cmp.undetermined)
             except (KeyError, ValueError) as ex:
                 chk.status_mismatch = f"多次翻译无法比较：{ex}"
     if pending:

@@ -43,7 +43,10 @@ class TestSuite(_M):
     cases: list[TestCase] = Field(min_length=1)
 
 
-Verdict = Literal["satisfies", "violates", "undetermined", "invalid"]
+# undetermined：用例没有给全译文用到的变量；invalid：用例取值本身矛盾；unknown：求解未能判定
+Verdict = Literal["satisfies", "violates", "undetermined", "invalid", "unknown"]
+
+SOLVER_TIMEOUT_MS = 10_000
 
 
 @dataclass
@@ -71,16 +74,21 @@ class RequirementCheck:
     tests: list[TestResult] = field(default_factory=list)
     disagreements: list[Disagreement] = field(default_factory=list)
     status_mismatch: Optional[str] = None  # 多次采样给出的 status 不一致
+    undetermined_pairs: list[tuple[int, int]] = field(default_factory=list)  # 等价性未能判定的采样对
     errors: list[str] = field(default_factory=list)
 
     @property
     def flags(self) -> list[str]:
         out = list(self.errors)
         for t in self.tests:
-            if not t.ok:
+            if t.actual == "unknown":
+                out.append(f"测试用例未能判定（求解超时或返回 unknown）：{t.case.description}")
+            elif not t.ok:
                 out.append(f"测试用例不一致：{t.case.description}（期望 {t.case.verdict}，译文给出 {t.actual}）")
         for d in self.disagreements:
             out.append(f"第 {d.samples[0] + 1} 次与第 {d.samples[1] + 1} 次翻译不等价，区分取值：{d.witness}")
+        for i, j in self.undetermined_pairs:
+            out.append(f"第 {i + 1} 次与第 {j + 1} 次翻译的等价性未能判定（求解超时或返回 unknown）")
         if self.status_mismatch:
             out.append(self.status_mismatch)
         return out
@@ -133,11 +141,15 @@ def run_tests(spec: Spec, req: Requirement, suite: TestSuite) -> list[TestResult
     for case in suite.cases:
         fix = [env[a.name] == _z3_value(c, a.name, a.value) for a in case.assignment if a.name in env]
         can_sat, can_vio = (z3.Solver(), z3.Solver())
+        for s in (can_sat, can_vio):
+            s.set("timeout", SOLVER_TIMEOUT_MS)
         can_sat.add(*fix, formula)
         can_vio.add(*fix, z3.Not(formula))
         rs, rv = can_sat.check(), can_vio.check()
-        if rs == z3.sat and rv == z3.sat:
-            actual: Verdict = "undetermined"  # 用例没有给全译文用到的变量
+        if z3.unknown in (rs, rv):
+            actual: Verdict = "unknown"  # 不当作一致或不一致
+        elif rs == z3.sat and rv == z3.sat:
+            actual = "undetermined"  # 用例没有给全译文用到的变量
         elif rs == z3.sat:
             actual = "satisfies"
         elif rv == z3.sat:
@@ -151,23 +163,34 @@ def run_tests(spec: Spec, req: Requirement, suite: TestSuite) -> list[TestResult
 # ---------------------------------------------------------------- 多次采样等价性
 
 
-def compare_samples(spec: Spec, samples: list[Requirement]) -> tuple[list[Disagreement], Optional[str]]:
+@dataclass
+class SampleComparison:
+    disagreements: list[Disagreement] = field(default_factory=list)
+    status_mismatch: Optional[str] = None
+    undetermined: list[tuple[int, int]] = field(default_factory=list)
+
+
+def compare_samples(spec: Spec, samples: list[Requirement]) -> SampleComparison:
     statuses = {s.status for s in samples}
     if len(statuses) > 1:
-        return [], f"多次翻译给出的状态不一致：{[s.status for s in samples]}"
+        return SampleComparison(status_mismatch=f"多次翻译给出的状态不一致：{[s.status for s in samples]}")
     if statuses != {"formalized"}:
-        return [], None
+        return SampleComparison()
     c = Compiled(spec)
     fs = [c.requirement(s, c.y) for s in samples]
     base = conj(c.env_constraints() + c.output_ranges(c.y))
-    out = []
+    out = SampleComparison()
     for i in range(len(fs)):
         for j in range(i + 1, len(fs)):
             s = z3.Solver()
-            s.set("timeout", 10_000)
+            s.set("timeout", SOLVER_TIMEOUT_MS)
             s.add(base, fs[i] != fs[j])
-            if s.check() == z3.sat:
+            r = s.check()
+            if r == z3.unknown:
+                out.undetermined.append((i, j))  # 未能判定，不当作等价
+            elif r == z3.sat:
                 m = s.model()
                 witness = {k: py_value(m.eval(v, model_completion=True)) for k, v in {**c.x, **c.y}.items()}
-                out.append(Disagreement((i, j), witness, (paraphrase(samples[i], spec), paraphrase(samples[j], spec))))
-    return out, None
+                out.disagreements.append(
+                    Disagreement((i, j), witness, (paraphrase(samples[i], spec), paraphrase(samples[j], spec))))
+    return out
