@@ -9,12 +9,8 @@
         "R6"
       ],
       [
-        "R2",
-        "R7"
-      ],
-      [
-        "R7",
-        "R8"
+        "R8",
+        "R9"
       ],
       [
         "R1",
@@ -22,13 +18,17 @@
         "R8"
       ],
       [
-        "R8",
-        "R9"
+        "R7",
+        "R8"
       ],
       [
         "R1",
         "R2",
         "R3"
+      ],
+      [
+        "R2",
+        "R7"
       ]
     ],
     "extra": {
@@ -61,17 +61,13 @@
     "case": "elevator",
     "predicted": [
       [
+        "R8",
+        "R9"
+      ],
+      [
         "R4",
         "R5",
         "R6"
-      ],
-      [
-        "R7",
-        "R8"
-      ],
-      [
-        "R2",
-        "R7"
       ],
       [
         "R1",
@@ -79,13 +75,17 @@
         "R8"
       ],
       [
-        "R8",
-        "R9"
+        "R7",
+        "R8"
       ],
       [
         "R1",
         "R2",
         "R3"
+      ],
+      [
+        "R2",
+        "R7"
       ]
     ],
     "extra": {}
@@ -101,17 +101,13 @@
     "case": "elevator",
     "predicted": [
       [
+        "R8",
+        "R9"
+      ],
+      [
         "R4",
         "R5",
         "R6"
-      ],
-      [
-        "R7",
-        "R8"
-      ],
-      [
-        "R2",
-        "R7"
       ],
       [
         "R1",
@@ -119,13 +115,17 @@
         "R8"
       ],
       [
-        "R8",
-        "R9"
+        "R7",
+        "R8"
       ],
       [
         "R1",
         "R2",
         "R3"
+      ],
+      [
+        "R2",
+        "R7"
       ]
     ],
     "extra": {}
@@ -135,12 +135,8 @@
     "case": "elevator",
     "predicted": [
       [
-        "R1",
-        "R8"
-      ],
-      [
-        "R1",
-        "R2"
+        "R8",
+        "R9"
       ],
       [
         "R4",
@@ -148,16 +144,20 @@
         "R6"
       ],
       [
-        "R2",
-        "R7"
+        "R1",
+        "R2"
       ],
       [
         "R7",
         "R8"
       ],
       [
-        "R8",
-        "R9"
+        "R1",
+        "R8"
+      ],
+      [
+        "R2",
+        "R7"
       ]
     ],
     "extra": {}
@@ -167,24 +167,16 @@
     "case": "elevator",
     "predicted": [
       [
-        "R1",
-        "R8"
+        "R8",
+        "R9"
       ],
       [
         "R1",
         "R2"
       ],
       [
-        "R2",
-        "R7"
-      ],
-      [
         "R7",
         "R8"
-      ],
-      [
-        "R8",
-        "R9"
       ],
       [
         "R2",
@@ -193,22 +185,120 @@
       [
         "R4",
         "R5"
+      ],
+      [
+        "R1",
+        "R8"
+      ],
+      [
+        "R2",
+        "R7"
       ]
     ],
     "extra": {}
   },
   {
+    "system": "ablate-noterms",
+    "case": "elevator",
+    "predicted": [
+      [
+        "R7",
+        "R8"
+      ],
+      [
+        "R1",
+        "R8"
+      ],
+      [
+        "R2",
+        "R7"
+      ],
+      [
+        "R1",
+        "R2"
+      ]
+    ],
+    "extra": {
+      "translation": {
+        "equivalent": [
+          "R2",
+          "R3",
+          "R4",
+          "R5",
+          "R7",
+          "R8",
+          "R9"
+        ],
+        "different": [],
+        "unaligned": [
+          "R1"
+        ],
+        "status_mismatch": []
+      },
+      "first_try_failures": 0,
+      "gave_up": [],
+      "variables": 13,
+      "notes": []
+    }
+  },
+  {
+    "system": "ablate-smt",
+    "case": "elevator",
+    "predicted": [
+      [
+        "R8",
+        "R9"
+      ],
+      [
+        "R4",
+        "R5",
+        "R6"
+      ],
+      [
+        "R1",
+        "R3",
+        "R8"
+      ],
+      [
+        "R7",
+        "R8"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      [
+        "R2",
+        "R7"
+      ]
+    ],
+    "extra": {
+      "translation": {
+        "equivalent": [
+          "R1",
+          "R2",
+          "R3",
+          "R4",
+          "R5",
+          "R7",
+          "R8",
+          "R9"
+        ],
+        "different": [],
+        "unaligned": [],
+        "status_mismatch": []
+      },
+      "first_try_failures": 0,
+      "gave_up": [],
+      "variables": 10,
+      "notes": []
+    }
+  },
+  {
     "system": "reqcheck",
     "case": "smarthome",
     "predicted": [
-      [
-        "R1",
-        "R4"
-      ],
-      [
-        "R10",
-        "R11"
-      ],
       [
         "R2",
         "R5"
@@ -217,6 +307,14 @@
         "R6",
         "R7",
         "R8"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
       ]
     ],
     "extra": {
@@ -250,14 +348,6 @@
     "case": "smarthome",
     "predicted": [
       [
-        "R1",
-        "R4"
-      ],
-      [
-        "R10",
-        "R11"
-      ],
-      [
         "R2",
         "R5"
       ],
@@ -265,6 +355,14 @@
         "R6",
         "R7",
         "R8"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
       ]
     ],
     "extra": {}
@@ -280,14 +378,6 @@
     "case": "smarthome",
     "predicted": [
       [
-        "R1",
-        "R4"
-      ],
-      [
-        "R10",
-        "R11"
-      ],
-      [
         "R2",
         "R5"
       ],
@@ -295,6 +385,14 @@
         "R6",
         "R7",
         "R8"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
       ]
     ],
     "extra": {}
@@ -304,16 +402,16 @@
     "case": "smarthome",
     "predicted": [
       [
-        "R1",
-        "R4"
+        "R2",
+        "R5"
       ],
       [
         "R10",
         "R11"
       ],
       [
-        "R2",
-        "R5"
+        "R1",
+        "R4"
       ],
       [
         "R6",
@@ -328,16 +426,16 @@
     "case": "smarthome",
     "predicted": [
       [
-        "R1",
-        "R4"
+        "R2",
+        "R5"
       ],
       [
         "R10",
         "R11"
       ],
       [
-        "R2",
-        "R5"
+        "R1",
+        "R4"
       ],
       [
         "R6",
@@ -345,6 +443,87 @@
       ]
     ],
     "extra": {}
+  },
+  {
+    "system": "ablate-noterms",
+    "case": "smarthome",
+    "predicted": [
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
+      ]
+    ],
+    "extra": {
+      "translation": {
+        "equivalent": [
+          "R1",
+          "R2",
+          "R4",
+          "R5",
+          "R6",
+          "R7",
+          "R9",
+          "R10",
+          "R11"
+        ],
+        "different": [],
+        "unaligned": [],
+        "status_mismatch": []
+      },
+      "first_try_failures": 0,
+      "gave_up": [],
+      "variables": 16,
+      "notes": []
+    }
+  },
+  {
+    "system": "ablate-smt",
+    "case": "smarthome",
+    "predicted": [
+      [
+        "R2",
+        "R5"
+      ],
+      [
+        "R6",
+        "R7",
+        "R8"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
+      ]
+    ],
+    "extra": {
+      "translation": {
+        "equivalent": [
+          "R1",
+          "R2",
+          "R4",
+          "R5",
+          "R6",
+          "R7",
+          "R9",
+          "R10",
+          "R11"
+        ],
+        "different": [],
+        "unaligned": [],
+        "status_mismatch": []
+      },
+      "first_try_failures": 0,
+      "gave_up": [],
+      "variables": 11,
+      "notes": []
+    }
   },
   {
     "system": "reqcheck",
@@ -356,13 +535,13 @@
         "R3"
       ],
       [
+        "R9",
+        "R10"
+      ],
+      [
         "R2",
         "R6",
         "R7"
-      ],
-      [
-        "R9",
-        "R10"
       ],
       [
         "R6",
@@ -399,6 +578,10 @@
     "case": "vehicle",
     "predicted": [
       [
+        "R2",
+        "R4"
+      ],
+      [
         "R9",
         "R10"
       ],
@@ -407,18 +590,14 @@
         "R8"
       ],
       [
-        "R2",
-        "R6",
-        "R7"
-      ],
-      [
-        "R2",
-        "R4"
-      ],
-      [
         "R1",
         "R2",
         "R3"
+      ],
+      [
+        "R2",
+        "R6",
+        "R7"
       ]
     ],
     "extra": {}
@@ -439,13 +618,13 @@
         "R3"
       ],
       [
+        "R9",
+        "R10"
+      ],
+      [
         "R2",
         "R6",
         "R7"
-      ],
-      [
-        "R9",
-        "R10"
       ],
       [
         "R6",
@@ -459,6 +638,10 @@
     "case": "vehicle",
     "predicted": [
       [
+        "R2",
+        "R4"
+      ],
+      [
         "R9",
         "R10"
       ],
@@ -467,18 +650,14 @@
         "R8"
       ],
       [
-        "R2",
-        "R6",
-        "R7"
-      ],
-      [
-        "R2",
-        "R4"
-      ],
-      [
         "R1",
         "R2",
         "R3"
+      ],
+      [
+        "R2",
+        "R6",
+        "R7"
       ]
     ],
     "extra": {}
@@ -487,6 +666,10 @@
     "system": "llm-pair",
     "case": "vehicle",
     "predicted": [
+      [
+        "R2",
+        "R4"
+      ],
       [
         "R1",
         "R2"
@@ -502,12 +685,102 @@
       [
         "R6",
         "R8"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "ablate-noterms",
+    "case": "vehicle",
+    "predicted": [
+      [
+        "R1",
+        "R2",
+        "R3"
       ],
       [
         "R2",
         "R4"
+      ],
+      [
+        "R2",
+        "R6",
+        "R7"
+      ],
+      [
+        "R6",
+        "R8"
       ]
     ],
-    "extra": {}
+    "extra": {
+      "translation": {
+        "equivalent": [
+          "R1",
+          "R2",
+          "R4",
+          "R5",
+          "R6",
+          "R8",
+          "R9",
+          "R10"
+        ],
+        "different": [],
+        "unaligned": [],
+        "status_mismatch": []
+      },
+      "first_try_failures": 0,
+      "gave_up": [],
+      "variables": 10,
+      "notes": []
+    }
+  },
+  {
+    "system": "ablate-smt",
+    "case": "vehicle",
+    "predicted": [
+      [
+        "R2",
+        "R4"
+      ],
+      [
+        "R9",
+        "R10"
+      ],
+      [
+        "R6",
+        "R8"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      [
+        "R2",
+        "R6",
+        "R7"
+      ]
+    ],
+    "extra": {
+      "translation": {
+        "equivalent": [
+          "R1",
+          "R2",
+          "R4",
+          "R5",
+          "R6",
+          "R8",
+          "R9",
+          "R10"
+        ],
+        "different": [],
+        "unaligned": [],
+        "status_mismatch": []
+      },
+      "first_try_failures": 0,
+      "gave_up": [],
+      "variables": 8,
+      "notes": []
+    }
   }
 ]

@@ -316,7 +316,16 @@ SYSTEMS = {
     "solver-on-gold": "参考：标准需求模型 + 场景搜索",
     "llm-doc": "对照：LLM 整篇判断",
     "llm-pair": "对照：LLM 逐对判断",
+    "ablate-noterms": "消融：去掉术语模型（+ 穷举）",
+    "ablate-smt": "消融：直接输出 SMT-LIB（+ 穷举）",
 }
+
+NEEDS_ANALYSIS = ("reqcheck", "reqcheck-enum", "sat-only", "ablate-noterms", "ablate-smt")
+
+
+@dataclass
+class _SpecOnly:
+    spec: Spec
 
 
 def run(cases: list[Case], systems: list[str], client: Optional[LLMClient], samples: int = 3,
@@ -327,7 +336,7 @@ def run(cases: list[Case], systems: list[str], client: Optional[LLMClient], samp
     pending: list[str] = []
     for case in cases:
         analysis = None
-        if any(s in systems for s in ("reqcheck", "reqcheck-enum", "sat-only")):
+        if any(s in systems for s in NEEDS_ANALYSIS):
             say(f"{case.name}：ReqCheck 流水线")
             try:
                 analysis = analyze(case.doc, client, samples=samples)
@@ -348,6 +357,22 @@ def run(cases: list[Case], systems: list[str], client: Optional[LLMClient], samp
                                    "translation": translation_accuracy(case, analysis),
                                    "flags": {k: c.flags for k, c in analysis.checks.items() if c.flags},
                                    "notes": analysis.notes}
+                elif system in ("ablate-noterms", "ablate-smt"):
+                    if analysis is None:
+                        continue
+                    from .ablation import formalize_smt, formalize_without_terms
+
+                    say(f"{case.name}：{SYSTEMS[system]}")
+                    items = split_document(case.doc)
+                    if system == "ablate-noterms":
+                        kinds = {it.id: analysis.terms.kind_of(it.id) for it in items}
+                        ab = formalize_without_terms(client, case.name, items, kinds)
+                    else:
+                        ab = formalize_smt(client, case.name, items, analysis.terms, analysis.spec)
+                    r.predicted = predict_enumeration(case, ab.spec)
+                    r.extra = {"translation": translation_accuracy(case, _SpecOnly(ab.spec)),
+                               "first_try_failures": ab.first_try_failures, "gave_up": ab.gave_up,
+                               "variables": len(ab.spec.variables), "notes": ab.notes}
                 elif system == "solver-on-gold":
                     r.predicted = predict_scene_search(case, case.gold_spec)
                 elif system == "llm-doc":
@@ -437,6 +462,16 @@ def render_markdown(cases: list[Case], results: list[SystemResult]) -> str:
             t = r.extra["translation"]
             lines.append(f"| {r.case} | {ok}/{total} | {len(t['equivalent'])} / {len(t['different'])} / "
                          f"{len(t['unaligned'])} / {len(t['status_mismatch'])} | {sum(len(v) for v in r.extra['flags'].values())} |")
+    ab = [r for r in results if r.system in ("ablate-noterms", "ablate-smt")]
+    if ab:
+        lines += ["", "## 消融实验的翻译质量", "",
+                  "| 系统 | 用例 | 形式化等价 / 不等价 / 未对齐 / 状态不一致 | 第一次输出未通过校验 | 放弃 | 变量数 |",
+                  "| --- | --- | --- | --- | --- | --- |"]
+        for r in ab:
+            t = r.extra["translation"]
+            lines.append(f"| {SYSTEMS[r.system]} | {r.case} | {len(t['equivalent'])} / {len(t['different'])} / "
+                         f"{len(t['unaligned'])} / {len(t['status_mismatch'])} | {r.extra['first_try_failures']} | "
+                         f"{len(r.extra['gave_up'])} | {r.extra['variables']} |")
     lines += ["", "## 逐用例明细", ""]
     for c in cases:
         lines.append(f"### {c.name}")

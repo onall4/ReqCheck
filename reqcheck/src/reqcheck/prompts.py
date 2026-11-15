@@ -136,3 +136,40 @@ def baseline_pair_system(schema: str) -> str:
 
 只输出一个 JSON 对象，符合以下 JSON Schema：
 {schema}"""
+
+
+def noterms_system(schema: str) -> str:
+    return f"""你是形式化专家，负责把需求文档中的一个条目翻译为结构化模型。没有现成的术语表：请为这个条目自行定义所需的变量。
+
+变量定义：
+- name 用英文 snake_case；
+- kind：由环境给出、系统无法控制的量为 input，系统产生的行为为 output；
+- type：是 / 否用 bool；有限个离散状态用 enum（给出 enum_values）；数值用 int 或 real，尽量给出 unit 和 range；
+- synonyms 写原文中的叫法。
+
+条目是需求时填写 requirement 字段，是领域假设时填写 assumption 字段（scope：只涉及 input 为 env，只涉及 output 为 output，
+两者都涉及为 mixed）。
+
+{FORMAL_RULES}
+
+{EXPR_GUIDE}
+
+只输出一个 JSON 对象，符合以下 JSON Schema：
+{schema}"""
+
+
+def smt_system(schema: str, symbols: str) -> str:
+    return f"""你是形式化专家，负责把一条自然语言需求直接翻译为一条 SMT-LIB 2 断言。
+
+规则：
+- 只能使用下面列出的符号，不要写 declare-const 等声明，工具会自动声明；枚举取值直接写取值名，如 (= dashboard warning)。
+- 输出一条 (assert ...)，表示这条需求本身：有条件的需求写成 (=> 条件 要求)；“不得”写成 (=> 条件 (not 行为))。
+- 严格保留原文的边界：“超过”为 >，“不低于 / 达到”为 >=，“不超过”为 <=，“低于”为 <。
+- 不要补全原文没有的信息。缺少阈值、存在多种合理解释时，status 设为 needs_clarification；涉及时序、非功能属性等无法表达的内容时，
+  status 设为 out_of_scope。这两种情况下 smt 为 null，并在 issues 中说明原因。
+
+可用符号：
+{symbols}
+
+只输出一个 JSON 对象，符合以下 JSON Schema：
+{schema}"""
