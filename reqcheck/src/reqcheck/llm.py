@@ -95,6 +95,63 @@ class AnthropicClient:
         return "".join(b.text for b in resp.content if b.type == "text")
 
 
+class DeepSeekClient:
+    """调用 DeepSeek 的 Chat Completions 接口（与 OpenAI 格式兼容）。密钥从 DEEPSEEK_API_KEY 读取。
+
+    多次采样时，第 1 次（sample=0）用 temperature 0，之后用 sample_temperature，使采样之间真正有差异。
+    请求带 schema 时启用 JSON 模式（response_format=json_object），输出仍由 ask_json 统一校验。
+    """
+
+    def __init__(self, model: str = "deepseek-chat", api_key: Optional[str] = None,
+                 base_url: str = "https://api.deepseek.com", timeout: float = 180.0, max_tokens: int = 8000,
+                 sample_temperature: float = 1.0, transport=None):
+        import os
+
+        import httpx
+
+        self._httpx = httpx
+        self.api_key = api_key or os.environ.get("DEEPSEEK_API_KEY", "")
+        if not self.api_key:
+            raise LLMError("未找到 DeepSeek API 密钥：请设置环境变量 DEEPSEEK_API_KEY")
+        self.model_id = model
+        self.max_tokens = max_tokens
+        self.sample_temperature = sample_temperature
+        self.client = httpx.Client(base_url=base_url, timeout=timeout, transport=transport,
+                                   headers={"Authorization": f"Bearer {self.api_key}"})
+
+    def complete(self, *, system: str, user: str, schema: Optional[dict] = None, tag: str = "",
+                 sample: int = 0) -> str:
+        body: dict = {
+            "model": self.model_id,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "max_tokens": self.max_tokens,
+            "temperature": 0.0 if sample == 0 else self.sample_temperature,
+            "stream": False,
+        }
+        if schema is not None:
+            body["response_format"] = {"type": "json_object"}  # 提示词中已含 “JSON” 字样，满足 JSON 模式的要求
+        try:
+            r = self.client.post("/chat/completions", json=body)
+        except self._httpx.HTTPError as ex:
+            raise LLMError(f"[{tag}] 无法连接 DeepSeek API：{ex}") from ex
+        if r.status_code == 401:
+            raise LLMError("DeepSeek API 认证失败：请检查 DEEPSEEK_API_KEY")
+        if r.status_code == 402:
+            raise LLMError("DeepSeek API 账户余额不足")
+        if r.status_code == 429:
+            raise LLMError("DeepSeek API 限流，请稍后重试")
+        if r.status_code >= 400:
+            raise LLMError(f"DeepSeek API 错误（{r.status_code}）：{r.text[:500]}")
+        try:
+            choice = r.json()["choices"][0]
+            text = choice["message"]["content"] or ""
+        except (ValueError, KeyError, IndexError) as ex:
+            raise LLMError(f"[{tag}] DeepSeek API 返回了无法解析的响应：{r.text[:500]}") from ex
+        if choice.get("finish_reason") == "length":
+            raise LLMError(f"[{tag}] 输出超过 max_tokens 被截断")
+        return text
+
+
 def cache_key(model_id: str, system: str, user: str, schema: Optional[dict], sample: int) -> str:
     payload = {"model": model_id, "system": system, "user": user, "schema": schema, "sample": sample}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:20]

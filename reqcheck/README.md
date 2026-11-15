@@ -16,20 +16,30 @@
 
 ## LLM 来源
 
-流水线只依赖 `llm.LLMClient` 协议，替换模型只需实现一个 `complete` 方法。目前有两种来源（`--llm` 参数，界面侧栏可选）：
+流水线只依赖 `llm.LLMClient` 协议，替换模型只需实现一个 `complete` 方法。目前有三种来源（`--llm` 参数，界面侧栏可选）：
 
 - **`queue`（默认）待回答队列**：未缓存的请求写入 `.cache/llm/pending/`，命令以退出码 3 结束；由外部作答者
   （开发阶段是一个 Claude Code 子会话）用 `queue` 命令逐条读取、作答、写回，然后重新运行同一命令进入下一阶段。
   同一阶段的请求（如所有需求的形式化）会一次性收集，`car.md` 共 4 轮：术语 → 形式化 → 测试用例 → 修改方案。
+- **`deepseek`**：调用 DeepSeek 的 Chat Completions 接口（默认模型 `deepseek-chat`，可用 `--model` 指定），
+  需要环境变量 `DEEPSEEK_API_KEY`。带 schema 的请求启用 JSON 模式；多次采样时第 1 次 temperature 为 0，之后为 1.0，
+  使等价性检查有意义。该客户端已用模拟接口测试（`tests/test_llm.py`），尚未用真实密钥验证。
 - **`claude-api`**：直接调用 Claude（`claude-opus-5-5`，adaptive thinking，effort 默认 `high`，启用服务端 refusal fallback），
   需要 `ANTHROPIC_API_KEY`。
 
-计划接入 DeepSeek API，届时新增一个客户端即可，队列模式保留作为不调用 API 时的备用方案。
+```bash
+# 接入 DeepSeek 后：在构造数据集上重跑全部系统（结果与队列模式的缓存分开存放）
+export DEEPSEEK_API_KEY=...
+.venv/Scripts/python -m reqcheck eval run --llm deepseek --out out/eval-deepseek \
+    --systems reqcheck,reqcheck-enum,sat-only,solver-on-gold,llm-doc,llm-pair
+```
 
 ```bash
-.venv/Scripts/python -m reqcheck queue list                 # 列出待回答请求
+.venv/Scripts/python -m reqcheck queue list                 # 列出待回答请求（可加 --tags 前缀过滤）
 .venv/Scripts/python -m reqcheck queue show KEY             # 查看某个请求的 SYSTEM / USER
 .venv/Scripts/python -m reqcheck queue answer KEY answer.txt   # 写回回答（文件内容即模型的原始输出）
+.venv/Scripts/python -m reqcheck queue dump --out batch.md  # 按系统提示分组导出，便于批量作答
+.venv/Scripts/python -m reqcheck queue answer-batch answers.jsonl   # 每行 {"key": ..., "json": {...}}
 ```
 
 作答者只能依据请求本身作答，特别是 `tests:` 请求不得查看形式化结果，否则独立测试用例就失去了意义。

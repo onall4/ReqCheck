@@ -31,10 +31,13 @@ CACHE_DIR = str(Path(__file__).resolve().parents[2] / ".cache" / "llm")
 
 
 def get_client():
-    from reqcheck.llm import AnthropicClient, CachedClient, QueueClient
+    from reqcheck.llm import AnthropicClient, CachedClient, DeepSeekClient, QueueClient
 
-    if ss.get("llm", "待回答队列") == "待回答队列":
+    source = ss.get("llm", "待回答队列")
+    if source == "待回答队列":
         return QueueClient(CACHE_DIR)
+    if source == "DeepSeek API":
+        return CachedClient(DeepSeekClient(model=ss.get("ds_model", "deepseek-chat")), CACHE_DIR)
     return CachedClient(AnthropicClient(model=ss.get("model", "claude-opus-5-5"), effort=ss.get("effort", "high")),
                         CACHE_DIR)
 
@@ -49,8 +52,9 @@ with st.sidebar:
     st.title("ReqCheck")
     st.caption("基于大语言模型与 SMT 求解的需求冲突检测")
     mode = st.radio("输入方式", ["加载需求模型（JSON）", "分析需求文档（需要 LLM）"], key="mode")
-    st.radio("LLM 来源", ["待回答队列", "Claude API"], key="llm", horizontal=True,
-             help="待回答队列：请求写入队列，由外部（如 Claude Code 子会话）作答")
+    st.radio("LLM 来源", ["待回答队列", "DeepSeek API", "Claude API"], key="llm", horizontal=True,
+             help="待回答队列：请求写入队列，由外部（如 Claude Code 子会话）作答；"
+                  "DeepSeek API 需要环境变量 DEEPSEEK_API_KEY")
     if mode.startswith("加载"):
         examples = sorted(p.name for p in EXAMPLES.glob("*.json"))
         choice = st.selectbox("示例", examples, key="example")
@@ -63,6 +67,8 @@ with st.sidebar:
         if ss.llm == "Claude API":
             st.text_input("模型", "claude-opus-5-5", key="model")
             st.selectbox("effort", ["low", "medium", "high", "xhigh", "max"], index=2, key="effort")
+        elif ss.llm == "DeepSeek API":
+            st.text_input("模型", "deepseek-chat", key="ds_model")
         samples = st.number_input("每条需求的翻译采样次数", 1, 5, 3)
         doc = st.text_area("需求文档", (EXAMPLES / "car.md").read_text(encoding="utf-8"), height=300)
         if st.button("开始分析", type="primary"):

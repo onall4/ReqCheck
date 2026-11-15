@@ -25,12 +25,19 @@ def _load(path: str) -> Spec:
     return Spec.model_validate_json(Path(path).read_text(encoding="utf-8"))
 
 
+DEFAULT_MODELS = {"claude-api": "claude-opus-5-5", "deepseek": "deepseek-chat"}
+
+
 def _client(args):
-    from .llm import AnthropicClient, CachedClient, QueueClient
+    from .llm import AnthropicClient, CachedClient, DeepSeekClient, QueueClient
 
     if args.llm == "queue":
         return QueueClient(args.cache_dir)
-    inner = AnthropicClient(model=args.model, effort=args.effort)
+    model = args.model or DEFAULT_MODELS[args.llm]
+    if args.llm == "deepseek":
+        inner = DeepSeekClient(model=model)
+    else:
+        inner = AnthropicClient(model=model, effort=args.effort)
     return inner if args.no_cache else CachedClient(inner, args.cache_dir)
 
 
@@ -44,10 +51,13 @@ def _report_pending(ex, cache_dir: str) -> int:
 
 
 def _add_llm_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--llm", choices=["queue", "claude-api"], default="queue",
-                   help="queue：请求写入待回答队列，由外部（如 Claude Code 子会话）作答；claude-api：直接调用 Claude API")
-    p.add_argument("--model", default="claude-opus-5-5", help="claude-api 使用的模型")
-    p.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
+    p.add_argument("--llm", choices=["queue", "deepseek", "claude-api"], default="queue",
+                   help="queue：请求写入待回答队列，由外部（如 Claude Code 子会话）作答；"
+                        "deepseek：调用 DeepSeek API（需要 DEEPSEEK_API_KEY）；claude-api：调用 Claude API")
+    p.add_argument("--model", default=None,
+                   help="模型名，默认 deepseek 为 deepseek-chat，claude-api 为 claude-opus-5-5")
+    p.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"],
+                   help="仅 claude-api 使用")
     p.add_argument("--cache-dir", default=".cache/llm", help="LLM 请求与响应的缓存目录")
     p.add_argument("--no-cache", action="store_true")
 
@@ -168,6 +178,16 @@ def _eval(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from .llm import LLMError
+
+    try:
+        return _main(argv)
+    except LLMError as ex:  # 如缺少 API 密钥：给出提示而不是调用栈
+        print(f"LLM 调用失败：{ex}", file=sys.stderr)
+        return 2
+
+
+def _main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
@@ -229,8 +249,8 @@ def main(argv: list[str] | None = None) -> int:
         from .llm import LLMError, PendingLLM
         from .pipeline import analyze
 
-        client = _client(args)
         try:
+            client = _client(args)
             a = analyze(Path(args.doc).read_text(encoding="utf-8"), client, samples=args.samples,
                         tests=not args.no_tests, progress=lambda m: print(f"[{m}]", file=sys.stderr))
         except PendingLLM as ex:
