@@ -1,6 +1,7 @@
 """命令行入口。
 
-  python -m reqcheck analyze examples/car.md --out out/     # 从自然语言文档开始（需要 Claude API）
+  python -m reqcheck analyze examples/car.md --out out/     # 从自然语言文档开始
+  python -m reqcheck queue list | show KEY | answer KEY FILE  # 待回答队列（由 Claude Code 子会话充当 LLM）
   python -m reqcheck check   out/spec.json [--suggest]      # 在需求模型上检测冲突
   python -m reqcheck lint    examples/car.json              # 静态校验 + 模板复述
   python -m reqcheck schema                                 # 导出需求模型的 JSON Schema
@@ -25,14 +26,27 @@ def _load(path: str) -> Spec:
 
 
 def _client(args):
-    from .llm import AnthropicClient, CachedClient
+    from .llm import AnthropicClient, CachedClient, QueueClient
 
+    if args.llm == "queue":
+        return QueueClient(args.cache_dir)
     inner = AnthropicClient(model=args.model, effort=args.effort)
     return inner if args.no_cache else CachedClient(inner, args.cache_dir)
 
 
+PENDING_EXIT = 3
+
+
+def _report_pending(ex, cache_dir: str) -> int:
+    print(f"有 {len(set(ex.keys))} 个 LLM 请求等待回答（{cache_dir}/pending/）。"
+          f"作答后重新运行同一命令。查看：python -m reqcheck queue list", file=sys.stderr)
+    return PENDING_EXIT
+
+
 def _add_llm_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--model", default="claude-opus-5-5")
+    p.add_argument("--llm", choices=["queue", "claude-api"], default="queue",
+                   help="queue：请求写入待回答队列，由外部（如 Claude Code 子会话）作答；claude-api：直接调用 Claude API")
+    p.add_argument("--model", default="claude-opus-5-5", help="claude-api 使用的模型")
     p.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--cache-dir", default=".cache/llm", help="LLM 请求与响应的缓存目录")
     p.add_argument("--no-cache", action="store_true")
@@ -40,13 +54,16 @@ def _add_llm_args(p: argparse.ArgumentParser) -> None:
 
 def _print_suggestions(spec: Spec, report, client, method: str) -> None:
     from .explain import explain_conflict, verify_fix
-    from .llm import LLMError
+    from .llm import LLMError, PendingLLM
 
     for n, c in enumerate(report.conflicts, 1):
         for cs in c.sets:
             print(f"\n=== 冲突 {n}（{', '.join(cs.ids)}）的候选修改方案 ===")
             try:
                 ex = explain_conflict(client, spec, c.scene, cs)
+            except PendingLLM as e:
+                print(f"修改方案的请求已进入待回答队列（{len(e.keys)} 个），作答后重新运行。")
+                continue
             except LLMError as e:
                 print(f"生成失败：{e}")
                 continue
@@ -86,20 +103,53 @@ def main(argv: list[str] | None = None) -> int:
     pl = sub.add_parser("lint", help="静态校验并输出模板复述")
     pl.add_argument("spec")
     sub.add_parser("schema", help="导出 JSON Schema")
+
+    pq = sub.add_parser("queue", help="查看、回答待回答队列中的 LLM 请求")
+    pq.add_argument("action", choices=["list", "show", "answer"])
+    pq.add_argument("key", nargs="?")
+    pq.add_argument("file", nargs="?", help="answer：包含回答原文的文件")
+    pq.add_argument("--cache-dir", default=".cache/llm")
     args = p.parse_args(argv)
+
+    if args.cmd == "queue":
+        from .llm import QueueClient
+
+        q = QueueClient(args.cache_dir)
+        if args.action == "list":
+            items = q.pending()
+            for r in items:
+                print(f"{r['key']}  {r['tag']}  sample={r['sample']}")
+            print(f"共 {len(items)} 个待回答请求")
+            return 0
+        if not args.key:
+            p.error("需要提供 KEY")
+        if args.action == "show":
+            r = next((x for x in q.pending() if x["key"] == args.key), None)
+            if r is None:
+                print(f"待回答队列中没有 {args.key}", file=sys.stderr)
+                return 1
+            print(f"===== SYSTEM =====\n{r['system']}\n\n===== USER =====\n{r['user']}")
+            return 0
+        if not args.file:
+            p.error("answer 需要提供回答文件")
+        q.answer(args.key, Path(args.file).read_text(encoding="utf-8"))
+        print(f"已写入回答 {args.key}")
+        return 0
 
     if args.cmd == "schema":
         print(json.dumps(Spec.model_json_schema(), ensure_ascii=False, indent=2))
         return 0
 
     if args.cmd == "analyze":
-        from .llm import LLMError
+        from .llm import LLMError, PendingLLM
         from .pipeline import analyze
 
         client = _client(args)
         try:
             a = analyze(Path(args.doc).read_text(encoding="utf-8"), client, samples=args.samples,
                         tests=not args.no_tests, progress=lambda m: print(f"[{m}]", file=sys.stderr))
+        except PendingLLM as ex:
+            return _report_pending(ex, args.cache_dir)
         except LLMError as ex:
             print(f"分析失败：{ex}", file=sys.stderr)
             return 2

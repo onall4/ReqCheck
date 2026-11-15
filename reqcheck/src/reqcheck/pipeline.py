@@ -12,7 +12,7 @@ from typing import Callable, Optional
 
 from .check import check_spec
 from .extract import TermModel, extract_terms, formalize_assumption, formalize_requirement
-from .llm import LLMClient, LLMError
+from .llm import LLMClient, LLMError, PendingLLM
 from .model import Assumption, Requirement, Spec, free_vars
 from .render import paraphrase
 from .split import Item, split_document
@@ -82,22 +82,35 @@ def analyze(text: str, client: LLMClient, samples: int = 3, tests: bool = True,
     reqs: list[Requirement] = []
     asms: list[Assumption] = []
     sample_sets: dict[str, list[Requirement]] = {}
+    pending: list[str] = []  # 待回答队列模式下，同一阶段的请求先全部收集，再一起交给外部作答
+
+    def attempt(fn, *args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except PendingLLM as p:
+            pending.extend(p.keys)
+            return None
+
     for it in items:
         kind = terms.kind_of(it.id)
         try:
             if kind == "requirement":
                 say(f"M3 形式化 {it.id}")
-                runs = [formalize_requirement(client, terms, it, sample=0)]
+                first = attempt(formalize_requirement, client, terms, it, sample=0)
+                runs = [first]
                 for k in range(1, samples):
                     try:
-                        runs.append(formalize_requirement(client, terms, it, sample=k))
+                        runs.append(attempt(formalize_requirement, client, terms, it, sample=k))
                     except LLMError as ex:
                         notes.append(f"{it.id} 第 {k + 1} 次采样失败：{ex}")
-                sample_sets[it.id] = runs
-                reqs.append(runs[0])
+                if first is not None:
+                    sample_sets[it.id] = [r for r in runs if r is not None]
+                    reqs.append(first)
             elif kind == "assumption":
                 say(f"M3 形式化领域假设 {it.id}")
-                asms.append(formalize_assumption(client, terms, it.id, it.text, "document"))
+                a = attempt(formalize_assumption, client, terms, it.id, it.text, "document")
+                if a is not None:
+                    asms.append(a)
         except LLMError as ex:
             notes.append(f"{it.id}：{ex}")
             if kind == "requirement":
@@ -106,9 +119,13 @@ def analyze(text: str, client: LLMClient, samples: int = 3, tests: bool = True,
     for k, h in enumerate(terms.inferred_assumptions, 1):
         say(f"M3 形式化推测假设 H{k}")
         try:
-            asms.append(formalize_assumption(client, terms, f"H{k}", f"{h.text}（推测依据：{h.reason}）", "inferred"))
+            a = attempt(formalize_assumption, client, terms, f"H{k}", f"{h.text}（推测依据：{h.reason}）", "inferred")
+            if a is not None:
+                asms.append(a)
         except LLMError as ex:
             notes.append(f"H{k}：{ex}")
+    if pending:
+        raise PendingLLM(pending)
 
     spec = _restrict_first_version(Spec(variables=terms.variables, assumptions=asms, requirements=reqs))
     for issue in check_spec(spec):  # 兜底：仍有问题的条目不参与检测
@@ -125,8 +142,9 @@ def analyze(text: str, client: LLMClient, samples: int = 3, tests: bool = True,
         if tests:
             say(f"M4 生成独立测试用例 {r.id}")
             try:
-                suite = generate_tests(client, spec.variables, item, terms_json)
-                chk.tests = run_tests(spec, r, suite)
+                suite = attempt(generate_tests, client, spec.variables, item, terms_json)
+                if suite is not None:
+                    chk.tests = run_tests(spec, r, suite)
             except LLMError as ex:
                 chk.errors.append(f"测试用例生成失败：{ex}")
         if len(sample_sets.get(r.id, [])) > 1:
@@ -134,5 +152,7 @@ def analyze(text: str, client: LLMClient, samples: int = 3, tests: bool = True,
                 chk.disagreements, chk.status_mismatch = compare_samples(spec, sample_sets[r.id])
             except (KeyError, ValueError) as ex:
                 chk.status_mismatch = f"多次翻译无法比较：{ex}"
+    if pending:
+        raise PendingLLM(pending)
     say("完成")
     return Analysis(items, terms, spec, checks, notes)

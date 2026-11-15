@@ -14,8 +14,25 @@
 | M6 冲突检测 | 背景一致性、场景搜索（量词 / CEGIS）、最小冲突子集与 MARCO、区域验证、继续搜索 | 否 |
 | M7 解释与修改方案 | LLM 生成解释和候选方案，每个方案回到求解器重新验证并标明检查范围 | 是 |
 
-LLM 默认使用 Claude（`claude-opus-5-5`，adaptive thinking，effort 默认 `high`）。请求启用了服务端的 refusal fallback：
-模型因安全分类器拒绝时，由服务端自动换用合适的模型重试。流水线只依赖 `llm.LLMClient` 协议，替换为其他模型只需实现一个 `complete` 方法。
+## LLM 来源
+
+流水线只依赖 `llm.LLMClient` 协议，替换模型只需实现一个 `complete` 方法。目前有两种来源（`--llm` 参数，界面侧栏可选）：
+
+- **`queue`（默认）待回答队列**：未缓存的请求写入 `.cache/llm/pending/`，命令以退出码 3 结束；由外部作答者
+  （开发阶段是一个 Claude Code 子会话）用 `queue` 命令逐条读取、作答、写回，然后重新运行同一命令进入下一阶段。
+  同一阶段的请求（如所有需求的形式化）会一次性收集，`car.md` 共 4 轮：术语 → 形式化 → 测试用例 → 修改方案。
+- **`claude-api`**：直接调用 Claude（`claude-opus-5-5`，adaptive thinking，effort 默认 `high`，启用服务端 refusal fallback），
+  需要 `ANTHROPIC_API_KEY`。
+
+计划接入 DeepSeek API，届时新增一个客户端即可，队列模式保留作为不调用 API 时的备用方案。
+
+```bash
+.venv/Scripts/python -m reqcheck queue list                 # 列出待回答请求
+.venv/Scripts/python -m reqcheck queue show KEY             # 查看某个请求的 SYSTEM / USER
+.venv/Scripts/python -m reqcheck queue answer KEY answer.txt   # 写回回答（文件内容即模型的原始输出）
+```
+
+作答者只能依据请求本身作答，特别是 `tests:` 请求不得查看形式化结果，否则独立测试用例就失去了意义。
 
 ## 安装
 
@@ -24,14 +41,16 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"
 ```
 
-调用 Claude 需要设置 `ANTHROPIC_API_KEY` 环境变量（或用 `ant auth login` 登录）。不调用 LLM 的功能（`check`、`lint`、界面中的“加载需求模型”）不需要凭据。
+不调用 LLM 的功能（`check`、`lint`、界面中的“加载需求模型”）不需要任何凭据。
 
 ## 使用
 
 ```bash
 # 从自然语言文档开始：拆分 → 术语 → 形式化 → 核对 → 冲突检测，结果保存到 out/
+# 队列模式下每轮作答后重新运行，直到不再提示有待回答请求
 .venv/Scripts/python -m reqcheck analyze examples/car.md --out out
 .venv/Scripts/python -m reqcheck analyze examples/car.md --suggest            # 同时生成并验证修改方案
+.venv/Scripts/python -m reqcheck analyze examples/car.md --llm claude-api     # 直接调用 Claude API
 
 # 人工核对、修改 out/spec.json 后重新检测
 .venv/Scripts/python -m reqcheck check out/spec.json
@@ -40,8 +59,8 @@ python -m venv .venv
 .venv/Scripts/python -m reqcheck lint examples/car.json     # 静态校验 + 模板复述
 .venv/Scripts/python -m reqcheck schema                     # 导出 JSON Schema
 
-# 图形界面
-.venv/Scripts/streamlit run src/reqcheck/app.py
+# 图形界面（开发服务绑定 127.0.0.1，访问 http://127.0.0.1:8501）
+.venv/Scripts/streamlit run src/reqcheck/app.py --server.address 127.0.0.1
 
 # 测试（使用假的 LLM 客户端，不调用 API）
 .venv/Scripts/python -m pytest

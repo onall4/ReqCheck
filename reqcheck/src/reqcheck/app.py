@@ -27,17 +27,30 @@ def set_spec(spec: Spec, analysis=None) -> None:
     ss.spec, ss.analysis, ss.report, ss.suggestions = spec, analysis, None, {}
 
 
-def get_client():
-    from reqcheck.llm import AnthropicClient, CachedClient
+CACHE_DIR = str(Path(__file__).resolve().parents[2] / ".cache" / "llm")
 
-    return CachedClient(AnthropicClient(model=ss.model, effort=ss.effort), ".cache/llm")
+
+def get_client():
+    from reqcheck.llm import AnthropicClient, CachedClient, QueueClient
+
+    if ss.get("llm", "待回答队列") == "待回答队列":
+        return QueueClient(CACHE_DIR)
+    return CachedClient(AnthropicClient(model=ss.get("model", "claude-opus-5-5"), effort=ss.get("effort", "high")),
+                        CACHE_DIR)
+
+
+def pending_message(ex) -> str:
+    return (f"有 {len(set(ex.keys))} 个 LLM 请求进入待回答队列（{CACHE_DIR}/pending/），"
+            "请由子会话作答（python -m reqcheck queue list），然后再点一次按钮。")
 
 
 # ---------------------------------------------------------------- 侧栏：输入
 with st.sidebar:
     st.title("ReqCheck")
     st.caption("基于大语言模型与 SMT 求解的需求冲突检测")
-    mode = st.radio("输入方式", ["加载需求模型（JSON）", "分析需求文档（需要 Claude API）"], key="mode")
+    mode = st.radio("输入方式", ["加载需求模型（JSON）", "分析需求文档（需要 LLM）"], key="mode")
+    st.radio("LLM 来源", ["待回答队列", "Claude API"], key="llm", horizontal=True,
+             help="待回答队列：请求写入队列，由外部（如 Claude Code 子会话）作答")
     if mode.startswith("加载"):
         examples = sorted(p.name for p in EXAMPLES.glob("*.json"))
         choice = st.selectbox("示例", examples, key="example")
@@ -47,12 +60,13 @@ with st.sidebar:
         if up is not None and st.button("加载上传的文件"):
             set_spec(Spec.model_validate_json(up.getvalue()))
     else:
-        st.text_input("模型", "claude-opus-5-5", key="model")
-        st.selectbox("effort", ["low", "medium", "high", "xhigh", "max"], index=2, key="effort")
+        if ss.llm == "Claude API":
+            st.text_input("模型", "claude-opus-5-5", key="model")
+            st.selectbox("effort", ["low", "medium", "high", "xhigh", "max"], index=2, key="effort")
         samples = st.number_input("每条需求的翻译采样次数", 1, 5, 3)
         doc = st.text_area("需求文档", (EXAMPLES / "car.md").read_text(encoding="utf-8"), height=300)
         if st.button("开始分析", type="primary"):
-            from reqcheck.llm import LLMError
+            from reqcheck.llm import LLMError, PendingLLM
             from reqcheck.pipeline import analyze
 
             with st.status("分析中……", expanded=True) as status:
@@ -60,6 +74,8 @@ with st.sidebar:
                     a = analyze(doc, get_client(), samples=int(samples), progress=st.write)
                     set_spec(a.spec, a)
                     status.update(label="分析完成", state="complete")
+                except PendingLLM as ex:
+                    status.update(label=pending_message(ex), state="error")
                 except (LLMError, ValueError) as ex:
                     status.update(label=f"分析失败：{ex}", state="error")
 
@@ -176,15 +192,14 @@ for n, c in enumerate(report.conflicts, 1):
                      "工具提供候选修改方案，不自动判定错误责任。")
 
         key = f"{n}-{k}"
-        if box.button("生成修改建议（需要 Claude API）", key=f"suggest_{key}"):
+        if box.button("生成修改建议（需要 LLM）", key=f"suggest_{key}"):
             from reqcheck.explain import explain_conflict, verify_fix
-            from reqcheck.llm import LLMError
-
-            if "model" not in ss:
-                ss.model, ss.effort = "claude-opus-5-5", "high"
+            from reqcheck.llm import LLMError, PendingLLM
             try:
                 ex = explain_conflict(get_client(), spec, c.scene, cs)
                 ss.suggestions[key] = (ex, [verify_fix(spec, f, c.scene, method) for f in ex.fixes])
+            except PendingLLM as e:
+                box.warning(pending_message(e))
             except LLMError as e:
                 box.error(str(e))
         if key in ss.suggestions:

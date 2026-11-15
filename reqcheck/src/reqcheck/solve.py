@@ -101,6 +101,8 @@ class Checker:
         self.max_cegis_iter = max_cegis_iter
         self.blocked: list[z3.BoolRef] = []  # 继续搜索时排除的已证实区域
         self.has_mixed = any(a.scope == "mixed" for a in self.c.background_items())
+        # 冲突子集按需求模型中的顺序排列（先需求、后假设），保证结果与提示词可复现
+        self._order = {x.id: i for i, x in enumerate([*spec.requirements, *spec.assumptions])}
 
     # ------------------------------------------------------------ 工具
     def _solver(self) -> z3.Solver:
@@ -209,7 +211,7 @@ class Checker:
             trial = [i for i in cur if i != id_]
             if self._check(s, *[sel[i] for i in trial]) == z3.unsat:
                 cur = trial
-        return cur
+        return sorted(cur, key=self._order.__getitem__)
 
     def minimal_conflict(self, scene: Scene) -> list[str]:
         s, sel = self._soft(scene)

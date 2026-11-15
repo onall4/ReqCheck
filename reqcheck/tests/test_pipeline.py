@@ -142,3 +142,33 @@ def test_fix_generation_and_verification(analysis):
     new = apply_fix(spec, ex.fixes[0])
     assert new.item("R2").text.startswith("驾驶员关闭提示功能时，除超速报警外")
     assert [r.id for r in apply_fix(spec, ex.fixes[1]).requirements] == ["R2", "R4"]
+
+
+# ---------------------------------------------------------------- 待回答队列
+
+
+def test_queue_rounds_match_direct_run(tmp_path, analysis):
+    """模拟子会话逐轮作答：每轮收集同一阶段的全部请求，最终结果与直接调用一致。"""
+    from fake_llm import handler
+    from reqcheck.llm import PendingLLM, QueueClient
+
+    q = QueueClient(tmp_path)
+    rounds = []
+    for _ in range(10):
+        try:
+            result = analyze(DOC, q, samples=3)
+            break
+        except PendingLLM as ex:
+            pend = q.pending()
+            assert sorted(set(ex.keys)) == sorted(r["key"] for r in pend)
+            rounds.append(sorted({r["tag"] for r in pend}))
+            for r in pend:
+                q.answer(r["key"], handler(r["tag"], r["system"], r["user"], r["sample"]))
+    else:
+        pytest.fail("10 轮内未完成")
+    assert rounds[0] == ["terms"]
+    assert "formalize:R1" in rounds[1] and "assumption:R3" in rounds[1]  # 同一阶段的请求一起提交
+    assert rounds[2] == ["formalize:R2"]  # R2 第一次输出未通过静态校验，带反馈重试
+    assert rounds[3] == ["tests:R1", "tests:R2"]
+    assert result.spec == analysis.spec
+    assert q.pending() == []

@@ -95,6 +95,16 @@ class AnthropicClient:
         return "".join(b.text for b in resp.content if b.type == "text")
 
 
+def cache_key(model_id: str, system: str, user: str, schema: Optional[dict], sample: int) -> str:
+    payload = {"model": model_id, "system": system, "user": user, "schema": schema, "sample": sample}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:20]
+
+
+def _write_record(path: Path, record: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 class CachedClient:
     """按 (模型, system, user, schema, sample) 的哈希缓存响应，并保存完整的输入输出。"""
 
@@ -105,16 +115,59 @@ class CachedClient:
 
     def complete(self, *, system: str, user: str, schema: Optional[dict] = None, tag: str = "",
                  sample: int = 0) -> str:
-        payload = {"model": self.model_id, "system": system, "user": user, "schema": schema, "sample": sample}
-        key = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        path = self.dir / f"{key}.json"
+        path = self.dir / f"{cache_key(self.model_id, system, user, schema, sample)}.json"
         if path.exists():
             return json.loads(path.read_text(encoding="utf-8"))["text"]
         text = self.inner.complete(system=system, user=user, schema=schema, tag=tag, sample=sample)
-        self.dir.mkdir(parents=True, exist_ok=True)
-        record = {"tag": tag, "model": self.model_id, "sample": sample, "system": system, "user": user, "text": text}
-        path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        _write_record(path, {"tag": tag, "model": self.model_id, "sample": sample, "system": system, "user": user,
+                             "text": text})
         return text
+
+
+class PendingLLM(Exception):
+    """有 LLM 请求进入了待回答队列，需要外部作答后重新运行。"""
+
+    def __init__(self, keys: list[str]):
+        super().__init__(f"{len(keys)} 个 LLM 请求等待回答")
+        self.keys = keys
+
+
+class QueueClient:
+    """待回答队列：未缓存的请求写入 <cache>/pending/，由外部（如 Claude Code 子会话）作答后写回缓存。
+
+    作答方只应依据请求中的 system 与 user 内容回答，回答文本即模型的原始输出。
+    """
+
+    def __init__(self, cache_dir: str | Path = ".cache/llm", model_id: str = "claude-code-session"):
+        self.model_id = model_id
+        self.dir = Path(cache_dir)
+        self.pending_dir = self.dir / "pending"
+
+    def complete(self, *, system: str, user: str, schema: Optional[dict] = None, tag: str = "",
+                 sample: int = 0) -> str:
+        key = cache_key(self.model_id, system, user, schema, sample)
+        path = self.dir / f"{key}.json"
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))["text"]
+        pending = self.pending_dir / f"{key}.json"
+        if not pending.exists():
+            _write_record(pending, {"key": key, "tag": tag, "model": self.model_id, "sample": sample,
+                                    "system": system, "user": user})
+        raise PendingLLM([key])
+
+    def pending(self) -> list[dict]:
+        if not self.pending_dir.exists():
+            return []
+        return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.pending_dir.glob("*.json"))]
+
+    def answer(self, key: str, text: str) -> None:
+        pending = self.pending_dir / f"{key}.json"
+        if not pending.exists():
+            raise KeyError(f"待回答队列中没有 {key}")
+        record = json.loads(pending.read_text(encoding="utf-8"))
+        record["text"] = text
+        _write_record(self.dir / f"{key}.json", record)
+        pending.unlink()
 
 
 class FakeClient:

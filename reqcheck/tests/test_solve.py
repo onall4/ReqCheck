@@ -183,3 +183,11 @@ def test_enum_outputs_and_int_inputs():
         assert res.scene.py()["speed"] >= 120 and res.scene.py()["night"] is True
         assert sorted(ch.minimal_conflict(res.scene)) == ["R1", "R2"]
         assert ch.verify_region(res.scene, ["R1", "R2"]).verified
+
+
+def test_conflict_set_order_is_deterministic(car):
+    """冲突子集按需求模型中的顺序排列（先需求、后假设），保证提示词与缓存可复现。"""
+    for m in METHODS:
+        ch = Checker(car)
+        res = ch.find_conflict(m)
+        assert ch.minimal_conflict(res.scene) == ["R1", "R2", "A1"]
