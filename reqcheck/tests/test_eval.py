@@ -75,3 +75,28 @@ def test_score_lenient():
     assert (s.pred_hit, s.n_pred, s.gold_hit, s.n_gold) == (1, 2, 1, 2)
     assert s.precision == s.recall == 0.5
     assert score_lenient({frozenset({"R1"})}, gold).gold_hit == 0  # Jaccard 1/3 < 0.5
+
+
+def test_dataset_v2_ground_truth_is_exact():
+    """数据集 v2（长推理链）：含 4 个条目的冲突，穷举到 5 个条目核对。"""
+    cases = load_dataset(DATASET.parent / "v2")
+    assert [c.name for c in cases] == ["infusion", "train_door"]
+    for c in cases:
+        assert validate_case(c, max_size=5) == ([], [])
+    assert sum(len(g) == 4 for c in cases for g in c.conflicts) == 5
+
+
+def test_connectivity_pruning_matches_unpruned(car_ext):
+    """剪枝前后的穷举结果一致（在小模型上与不剪枝的朴素枚举对照）。"""
+    from itertools import combinations
+
+    from reqcheck.groundtruth import is_conflicting, minimal_conflicts
+
+    items = [r.id for r in car_ext.formalized()] + [a.id for a in car_ext.usable_assumptions() if a.scope != "env"]
+    naive = []
+    for k in range(1, 5):
+        for combo in combinations(items, k):
+            s = frozenset(combo)
+            if not any(f <= s for f in naive) and is_conflicting(car_ext, set(s)):
+                naive.append(s)
+    assert set(minimal_conflicts(car_ext, 4)) == set(naive)

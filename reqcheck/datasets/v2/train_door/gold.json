@@ -1,0 +1,149 @@
+{
+  "domain": "train_door",
+  "items": {
+    "R1": "requirement",
+    "R2": "requirement",
+    "R3": "requirement",
+    "R4": "requirement",
+    "R5": "assumption",
+    "R6": "requirement",
+    "R7": "assumption",
+    "R8": "requirement",
+    "R9": "requirement",
+    "R10": "requirement",
+    "R11": "assumption",
+    "R12": "requirement",
+    "R13": "requirement",
+    "R14": "requirement",
+    "R15": "requirement",
+    "R16": "assumption",
+    "R17": "requirement",
+    "R18": "requirement",
+    "R19": "unsupported",
+    "R20": "unsupported"
+  },
+  "conflicts": [
+    {
+      "ids": [
+        "R9",
+        "R10",
+        "R11"
+      ],
+      "types": [
+        "multi",
+        "assumption"
+      ]
+    },
+    {
+      "ids": [
+        "R2",
+        "R8",
+        "R9"
+      ],
+      "types": [
+        "multi"
+      ]
+    },
+    {
+      "ids": [
+        "R3",
+        "R8",
+        "R9"
+      ],
+      "types": [
+        "multi"
+      ]
+    },
+    {
+      "ids": [
+        "R6",
+        "R8",
+        "R9"
+      ],
+      "types": [
+        "multi"
+      ]
+    },
+    {
+      "ids": [
+        "R2",
+        "R14",
+        "R15",
+        "R16"
+      ],
+      "types": [
+        "multi",
+        "assumption",
+        "long-chain"
+      ]
+    },
+    {
+      "ids": [
+        "R3",
+        "R14",
+        "R15",
+        "R16"
+      ],
+      "types": [
+        "multi",
+        "assumption",
+        "long-chain"
+      ]
+    },
+    {
+      "ids": [
+        "R6",
+        "R14",
+        "R15",
+        "R16"
+      ],
+      "types": [
+        "multi",
+        "assumption",
+        "long-chain"
+      ]
+    },
+    {
+      "ids": [
+        "R10",
+        "R12",
+        "R13"
+      ],
+      "types": [
+        "multi"
+      ]
+    },
+    {
+      "ids": [
+        "R17",
+        "R18"
+      ],
+      "types": [
+        "boundary"
+      ]
+    }
+  ],
+  "distractors": [
+    {
+      "ids": [
+        "R1",
+        "R2"
+      ],
+      "note": "由环境假设 R5（停靠站台时静止）排除，不冲突"
+    },
+    {
+      "ids": [
+        "R1",
+        "R6"
+      ],
+      "note": "由环境假设 R7、R5 排除（有障碍物必在站台，在站台必静止），不冲突"
+    },
+    {
+      "ids": [
+        "R4",
+        "R6"
+      ],
+      "note": "由环境假设 R7 排除（有障碍物必在站台），不冲突"
+    }
+  ]
+}

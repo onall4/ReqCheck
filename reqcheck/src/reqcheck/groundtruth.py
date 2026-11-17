@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from itertools import combinations
 
-from .model import Spec
+from .model import Spec, free_vars
 from .solve import Checker, Status
 
 
@@ -37,13 +37,43 @@ def is_conflicting(spec: Spec, ids: set[str], timeout_ms: int = 10_000) -> bool:
     return res.status == Status.CONFLICT
 
 
+def _output_vars(spec: Spec) -> dict[str, set[str]]:
+    outputs = {v.name for v in spec.outputs()}
+    out: dict[str, set[str]] = {}
+    for r in spec.formalized():
+        used = (free_vars(r.condition) if r.condition else set()) | free_vars(r.response)
+        out[r.id] = used & outputs
+    for a in spec.usable_assumptions():
+        if a.scope != "env":
+            out[a.id] = free_vars(a.expr) & outputs
+    return out
+
+
+def _connected(ids: tuple[str, ...], outs: dict[str, set[str]]) -> bool:
+    """条目之间是否通过共享的输出变量连通。"""
+    seen, frontier = {ids[0]}, [ids[0]]
+    while frontier:
+        cur = frontier.pop()
+        for other in ids:
+            if other not in seen and outs[cur] & outs[other]:
+                seen.add(other)
+                frontier.append(other)
+    return len(seen) == len(ids)
+
+
 def minimal_conflicts(spec: Spec, max_size: int = 4) -> list[frozenset[str]]:
-    items = [r.id for r in spec.formalized()] + [a.id for a in spec.usable_assumptions() if a.scope != "env"]
+    """剪枝：最小冲突子集中的条目必然通过共享的输出变量连通。
+
+    证明：固定冲突场景的输入后，若条目分成不共享输出变量的两组，两组对输出的约束相互独立，
+    整体无解意味着其中一组无解（且该组的背景约束仍可满足），这一组本身就是冲突子集，与最小性矛盾。
+    """
+    outs = _output_vars(spec)
+    items = list(outs)
     found: list[frozenset[str]] = []
     for k in range(1, max_size + 1):
         for combo in combinations(items, k):
             s = frozenset(combo)
-            if any(f <= s for f in found):
+            if any(f <= s for f in found) or not _connected(combo, outs):
                 continue
             if is_conflicting(spec, set(s)):
                 found.append(s)

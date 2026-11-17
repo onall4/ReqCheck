@@ -1,0 +1,519 @@
+{
+  "variables": [
+    {
+      "name": "occlusion",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "管路阻塞"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "air_in_line",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "管路中有气泡",
+        "气泡"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "mode",
+      "kind": "input",
+      "type": "enum",
+      "enum_values": [
+        "normal",
+        "bolus",
+        "kvo"
+      ],
+      "synonyms": [
+        "模式"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "door_open",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "泵门打开"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "power_connected",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "外接电源"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "battery",
+      "kind": "input",
+      "type": "real",
+      "unit": "%",
+      "range": [
+        0.0,
+        100.0
+      ],
+      "synonyms": [
+        "电量"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "flow_rate",
+      "kind": "input",
+      "type": "real",
+      "unit": "ml/h",
+      "range": [
+        0.0,
+        1200.0
+      ],
+      "synonyms": [
+        "设定流速"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "silenced",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "护士按下静音键"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "night_mode",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "夜间模式"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "infusing",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "输注",
+        "给药"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "high_alarm",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "高优先级报警"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "buzzer",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "蜂鸣报警",
+        "声音报警"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "indicator",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "指示灯闪烁"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "low_battery_alert",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "低电量提示"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "backlight",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "显示屏背光"
+      ],
+      "source": "document"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "R7",
+      "scope": "env",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "==",
+          "lhs": {
+            "op": "var",
+            "name": "mode"
+          },
+          "rhs": {
+            "op": "const",
+            "value": "kvo"
+          }
+        },
+        "rhs": {
+          "op": "<=",
+          "lhs": {
+            "op": "var",
+            "name": "flow_rate"
+          },
+          "rhs": {
+            "op": "const",
+            "value": 5
+          }
+        }
+      },
+      "text": "KVO 模式下的设定流速不超过 5 ml/h。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R13",
+      "scope": "output",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "low_battery_alert"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "buzzer"
+        }
+      },
+      "text": "低电量提示以声音报警的形式发出。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "检测到管路阻塞时，泵必须停止输注。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "occlusion"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "infusing"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R2",
+      "text": "检测到输液管路中有气泡时，泵必须暂停给药。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "air_in_line"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "infusing"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R3",
+      "text": "处于 KVO（保持静脉通畅）模式时，泵必须保持输注。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "==",
+        "lhs": {
+          "op": "var",
+          "name": "mode"
+        },
+        "rhs": {
+          "op": "const",
+          "value": "kvo"
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "infusing"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R4",
+      "text": "泵门打开时，泵不得输注。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "door_open"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "infusing"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R5",
+      "text": "外接电源断开且电量低于 5% 时，泵必须停止输注。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "not",
+            "arg": {
+              "op": "var",
+              "name": "power_connected"
+            }
+          },
+          {
+            "op": "<",
+            "lhs": {
+              "op": "var",
+              "name": "battery"
+            },
+            "rhs": {
+              "op": "const",
+              "value": 5
+            }
+          }
+        ]
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "infusing"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R6",
+      "text": "设定流速超过 999 ml/h 时，泵必须拒绝输注。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": ">",
+        "lhs": {
+          "op": "var",
+          "name": "flow_rate"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 999
+        }
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "infusing"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R8",
+      "text": "检测到管路阻塞时，系统必须触发高优先级报警。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "occlusion"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "high_alarm"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R9",
+      "text": "检测到气泡时，系统必须触发高优先级报警。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "air_in_line"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "high_alarm"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R10",
+      "text": "高优先级报警必须同时发出蜂鸣报警和指示灯闪烁。",
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "high_alarm"
+        },
+        "rhs": {
+          "op": "and",
+          "args": [
+            {
+              "op": "var",
+              "name": "buzzer"
+            },
+            {
+              "op": "var",
+              "name": "indicator"
+            }
+          ]
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R11",
+      "text": "护士按下静音键后，系统不得发出声音报警。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "silenced"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "buzzer"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R12",
+      "text": "电量低于 10% 时，系统必须发出低电量提示。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "<",
+        "lhs": {
+          "op": "var",
+          "name": "battery"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 10
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "low_battery_alert"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R14",
+      "text": "电量不低于 10% 时，系统不得发出低电量提示。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": ">=",
+        "lhs": {
+          "op": "var",
+          "name": "battery"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 10
+        }
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "low_battery_alert"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R15",
+      "text": "指示灯闪烁时，显示屏背光必须点亮。",
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "indicator"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "backlight"
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R16",
+      "text": "夜间模式下，显示屏背光不得点亮。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "night_mode"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "backlight"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R17",
+      "text": "护士按下静音键后 2 分钟内，报警必须保持静音。",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "时序需求"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "系统界面应简洁易用。",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "非功能属性"
+      ]
+    }
+  ]
+}

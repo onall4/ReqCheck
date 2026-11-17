@@ -1,0 +1,627 @@
+{
+  "variables": [
+    {
+      "name": "speed",
+      "kind": "input",
+      "type": "real",
+      "unit": "km/h",
+      "range": [
+        0.0,
+        120.0
+      ],
+      "synonyms": [
+        "车速"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "platform_left",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "停靠左侧站台"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "platform_right",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "停靠右侧站台"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "open_command",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "司机发出开门指令"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "obstacle_left",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "左侧车门检测到障碍物"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "fire",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "检测到火警"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "in_tunnel",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "位于隧道内"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "emergency_handle",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "拉下紧急手柄"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "maintenance",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "维护模式"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "night_quiet",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "夜间静音时段"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "left_doors",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "左侧车门打开"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "right_doors",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "右侧车门打开"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "traction",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "牵引"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "emergency_brake",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "紧急制动"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "announcement",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "车厢广播"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "door_chime",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "车门提示音"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "cabin_sound",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "车厢提示音"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "allow_open_display",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "允许开门"
+      ],
+      "source": "document"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "R5",
+      "scope": "env",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "or",
+          "args": [
+            {
+              "op": "var",
+              "name": "platform_left"
+            },
+            {
+              "op": "var",
+              "name": "platform_right"
+            }
+          ]
+        },
+        "rhs": {
+          "op": "<=",
+          "lhs": {
+            "op": "var",
+            "name": "speed"
+          },
+          "rhs": {
+            "op": "const",
+            "value": 0
+          }
+        }
+      },
+      "text": "列车停靠站台时处于静止状态。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R7",
+      "scope": "env",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "obstacle_left"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "platform_left"
+        }
+      },
+      "text": "车门障碍物检测仅在停靠左侧站台时才可能触发。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R11",
+      "scope": "output",
+      "expr": {
+        "op": "not",
+        "arg": {
+          "op": "and",
+          "args": [
+            {
+              "op": "var",
+              "name": "emergency_brake"
+            },
+            {
+              "op": "var",
+              "name": "traction"
+            }
+          ]
+        }
+      },
+      "text": "紧急制动与牵引不会同时施加。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    },
+    {
+      "id": "R16",
+      "scope": "output",
+      "expr": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "door_chime"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "cabin_sound"
+        }
+      },
+      "text": "车门提示音属于车厢提示音。",
+      "source": "document",
+      "confirmed": false,
+      "issues": []
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "车速超过 5 km/h 时，所有车门必须保持关闭。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": ">",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 5
+        }
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "or",
+        "args": [
+          {
+            "op": "var",
+            "name": "left_doors"
+          },
+          {
+            "op": "var",
+            "name": "right_doors"
+          }
+        ]
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R2",
+      "text": "列车停靠左侧站台且司机发出开门指令时，左侧车门必须打开。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "var",
+            "name": "platform_left"
+          },
+          {
+            "op": "var",
+            "name": "open_command"
+          }
+        ]
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "left_doors"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R3",
+      "text": "列车停靠右侧站台且司机发出开门指令时，右侧车门必须打开。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "var",
+            "name": "platform_right"
+          },
+          {
+            "op": "var",
+            "name": "open_command"
+          }
+        ]
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "right_doors"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R4",
+      "text": "列车未停靠站台时，任何车门都不得打开。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "not",
+            "arg": {
+              "op": "var",
+              "name": "platform_left"
+            }
+          },
+          {
+            "op": "not",
+            "arg": {
+              "op": "var",
+              "name": "platform_right"
+            }
+          }
+        ]
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "or",
+        "args": [
+          {
+            "op": "var",
+            "name": "left_doors"
+          },
+          {
+            "op": "var",
+            "name": "right_doors"
+          }
+        ]
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R6",
+      "text": "左侧车门检测到障碍物时，左侧车门必须保持打开。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "obstacle_left"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "left_doors"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R8",
+      "text": "任一侧车门打开时，列车不得施加牵引。",
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {
+        "op": "implies",
+        "lhs": {
+          "op": "or",
+          "args": [
+            {
+              "op": "var",
+              "name": "left_doors"
+            },
+            {
+              "op": "var",
+              "name": "right_doors"
+            }
+          ]
+        },
+        "rhs": {
+          "op": "not",
+          "arg": {
+            "op": "var",
+            "name": "traction"
+          }
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R9",
+      "text": "检测到火警且列车位于隧道内时，列车必须施加牵引驶离隧道。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "var",
+            "name": "fire"
+          },
+          {
+            "op": "var",
+            "name": "in_tunnel"
+          }
+        ]
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "traction"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R10",
+      "text": "乘客拉下紧急手柄时，列车必须施加紧急制动。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "emergency_handle"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "emergency_brake"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R12",
+      "text": "施加紧急制动时，必须进行车厢广播。",
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "emergency_brake"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "announcement"
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R13",
+      "text": "维护模式下，不得进行车厢广播。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "maintenance"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "announcement"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R14",
+      "text": "车门打开期间必须播放车门提示音。",
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {
+        "op": "implies",
+        "lhs": {
+          "op": "or",
+          "args": [
+            {
+              "op": "var",
+              "name": "left_doors"
+            },
+            {
+              "op": "var",
+              "name": "right_doors"
+            }
+          ]
+        },
+        "rhs": {
+          "op": "var",
+          "name": "door_chime"
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R15",
+      "text": "夜间静音时段，不得播放任何车厢提示音。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "night_quiet"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "cabin_sound"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R17",
+      "text": "车速不超过 5 km/h 时，司机室必须显示“允许开门”。",
+      "pattern": "conditional",
+      "condition": {
+        "op": "<=",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 5
+        }
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "allow_open_display"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R18",
+      "text": "车速达到 5 km/h 及以上时，司机室不得显示“允许开门”。",
+      "pattern": "prohibition",
+      "condition": {
+        "op": ">=",
+        "lhs": {
+          "op": "var",
+          "name": "speed"
+        },
+        "rhs": {
+          "op": "const",
+          "value": 5
+        }
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "allow_open_display"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "R19",
+      "text": "车门应在 3 秒内完成关闭。",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "时序需求"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "列车运行应安全可靠。",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "非功能属性"
+      ]
+    }
+  ]
+}
