@@ -9,16 +9,8 @@
         "R6"
       ],
       [
-        "R8",
-        "R9"
-      ],
-      [
         "R1",
         "R3",
-        "R8"
-      ],
-      [
-        "R7",
         "R8"
       ],
       [
@@ -27,8 +19,16 @@
         "R3"
       ],
       [
+        "R7",
+        "R8"
+      ],
+      [
         "R2",
         "R7"
+      ],
+      [
+        "R8",
+        "R9"
       ]
     ],
     "extra": {
@@ -50,7 +50,9 @@
         ],
         "different": [],
         "unaligned": [],
-        "status_mismatch": []
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
       },
       "flags": {},
       "notes": []
@@ -60,10 +62,6 @@
     "system": "reqcheck-enum",
     "case": "elevator",
     "predicted": [
-      [
-        "R8",
-        "R9"
-      ],
       [
         "R4",
         "R5",
@@ -75,17 +73,21 @@
         "R8"
       ],
       [
-        "R7",
-        "R8"
-      ],
-      [
         "R1",
         "R2",
         "R3"
       ],
       [
+        "R7",
+        "R8"
+      ],
+      [
         "R2",
         "R7"
+      ],
+      [
+        "R8",
+        "R9"
       ]
     ],
     "extra": {}
@@ -101,10 +103,6 @@
     "case": "elevator",
     "predicted": [
       [
-        "R8",
-        "R9"
-      ],
-      [
         "R4",
         "R5",
         "R6"
@@ -115,17 +113,21 @@
         "R8"
       ],
       [
-        "R7",
-        "R8"
-      ],
-      [
         "R1",
         "R2",
         "R3"
       ],
       [
+        "R7",
+        "R8"
+      ],
+      [
         "R2",
         "R7"
+      ],
+      [
+        "R8",
+        "R9"
       ]
     ],
     "extra": {}
@@ -135,8 +137,8 @@
     "case": "elevator",
     "predicted": [
       [
-        "R8",
-        "R9"
+        "R1",
+        "R2"
       ],
       [
         "R4",
@@ -145,19 +147,19 @@
       ],
       [
         "R1",
-        "R2"
+        "R8"
       ],
       [
         "R7",
         "R8"
       ],
       [
-        "R1",
-        "R8"
-      ],
-      [
         "R2",
         "R7"
+      ],
+      [
+        "R8",
+        "R9"
       ]
     ],
     "extra": {}
@@ -167,12 +169,12 @@
     "case": "elevator",
     "predicted": [
       [
-        "R8",
-        "R9"
+        "R1",
+        "R2"
       ],
       [
         "R1",
-        "R2"
+        "R8"
       ],
       [
         "R7",
@@ -180,6 +182,10 @@
       ],
       [
         "R2",
+        "R7"
+      ],
+      [
+        "R8",
         "R9"
       ],
       [
@@ -187,12 +193,8 @@
         "R5"
       ],
       [
-        "R1",
-        "R8"
-      ],
-      [
         "R2",
-        "R7"
+        "R9"
       ]
     ],
     "extra": {}
@@ -202,6 +204,10 @@
     "case": "elevator",
     "predicted": [
       [
+        "R1",
+        "R2"
+      ],
+      [
         "R7",
         "R8"
       ],
@@ -212,10 +218,6 @@
       [
         "R2",
         "R7"
-      ],
-      [
-        "R1",
-        "R2"
       ]
     ],
     "extra": {
@@ -233,7 +235,18 @@
         "unaligned": [
           "R1"
         ],
-        "status_mismatch": []
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {
+          "moving": [
+            "elevator_running",
+            "car_moving"
+          ],
+          "buzzer": [
+            "buzzer_sound",
+            "beep_sound"
+          ]
+        }
       },
       "first_try_failures": 0,
       "gave_up": [],
@@ -246,10 +259,6 @@
     "case": "elevator",
     "predicted": [
       [
-        "R8",
-        "R9"
-      ],
-      [
         "R4",
         "R5",
         "R6"
@@ -260,17 +269,21 @@
         "R8"
       ],
       [
-        "R7",
-        "R8"
-      ],
-      [
         "R1",
         "R2",
         "R3"
       ],
       [
+        "R7",
+        "R8"
+      ],
+      [
         "R2",
         "R7"
+      ],
+      [
+        "R8",
+        "R9"
       ]
     ],
     "extra": {
@@ -287,7 +300,9 @@
         ],
         "different": [],
         "unaligned": [],
-        "status_mismatch": []
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
       },
       "first_try_failures": 0,
       "gave_up": [],
@@ -300,8 +315,12 @@
     "case": "smarthome",
     "predicted": [
       [
-        "R2",
-        "R5"
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
       ],
       [
         "R6",
@@ -309,12 +328,8 @@
         "R8"
       ],
       [
-        "R1",
-        "R4"
-      ],
-      [
-        "R10",
-        "R11"
+        "R2",
+        "R5"
       ]
     ],
     "extra": {
@@ -337,7 +352,9 @@
         ],
         "different": [],
         "unaligned": [],
-        "status_mismatch": []
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
       },
       "flags": {},
       "notes": []
@@ -348,6 +365,14 @@
     "case": "smarthome",
     "predicted": [
       [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
+      ],
+      [
         "R2",
         "R5"
       ],
@@ -355,14 +380,6 @@
         "R6",
         "R7",
         "R8"
-      ],
-      [
-        "R1",
-        "R4"
-      ],
-      [
-        "R10",
-        "R11"
       ]
     ],
     "extra": {}
@@ -378,6 +395,14 @@
     "case": "smarthome",
     "predicted": [
       [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
+      ],
+      [
         "R2",
         "R5"
       ],
@@ -385,14 +410,6 @@
         "R6",
         "R7",
         "R8"
-      ],
-      [
-        "R1",
-        "R4"
-      ],
-      [
-        "R10",
-        "R11"
       ]
     ],
     "extra": {}
@@ -402,16 +419,16 @@
     "case": "smarthome",
     "predicted": [
       [
-        "R2",
-        "R5"
+        "R1",
+        "R4"
       ],
       [
         "R10",
         "R11"
       ],
       [
-        "R1",
-        "R4"
+        "R2",
+        "R5"
       ],
       [
         "R6",
@@ -426,20 +443,20 @@
     "case": "smarthome",
     "predicted": [
       [
-        "R2",
-        "R5"
-      ],
-      [
-        "R10",
-        "R11"
-      ],
-      [
         "R1",
         "R4"
       ],
       [
         "R6",
         "R7"
+      ],
+      [
+        "R2",
+        "R5"
+      ],
+      [
+        "R10",
+        "R11"
       ]
     ],
     "extra": {}
@@ -465,14 +482,34 @@
           "R4",
           "R5",
           "R6",
-          "R7",
           "R9",
           "R10",
           "R11"
         ],
         "different": [],
-        "unaligned": [],
-        "status_mismatch": []
+        "unaligned": [
+          "R7"
+        ],
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {
+          "temperature": [
+            "indoor_temperature",
+            "room_temperature"
+          ],
+          "heater": [
+            "heating_on",
+            "heater_on"
+          ],
+          "cooler": [
+            "ac_cooling_on",
+            "air_conditioner_cooling"
+          ],
+          "alarm": [
+            "alarm_activated",
+            "alarm_active"
+          ]
+        }
       },
       "first_try_failures": 0,
       "gave_up": [],
@@ -485,6 +522,14 @@
     "case": "smarthome",
     "predicted": [
       [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
+      ],
+      [
         "R2",
         "R5"
       ],
@@ -492,14 +537,6 @@
         "R6",
         "R7",
         "R8"
-      ],
-      [
-        "R1",
-        "R4"
-      ],
-      [
-        "R10",
-        "R11"
       ]
     ],
     "extra": {
@@ -517,7 +554,9 @@
         ],
         "different": [],
         "unaligned": [],
-        "status_mismatch": []
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
       },
       "first_try_failures": 0,
       "gave_up": [],
@@ -530,13 +569,12 @@
     "case": "vehicle",
     "predicted": [
       [
-        "R1",
-        "R2",
-        "R3"
-      ],
-      [
         "R9",
         "R10"
+      ],
+      [
+        "R6",
+        "R8"
       ],
       [
         "R2",
@@ -544,8 +582,9 @@
         "R7"
       ],
       [
-        "R6",
-        "R8"
+        "R1",
+        "R2",
+        "R3"
       ]
     ],
     "extra": {
@@ -567,7 +606,9 @@
         ],
         "different": [],
         "unaligned": [],
-        "status_mismatch": []
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
       },
       "flags": {},
       "notes": []
@@ -582,12 +623,9 @@
         "R4"
       ],
       [
-        "R9",
-        "R10"
-      ],
-      [
+        "R2",
         "R6",
-        "R8"
+        "R7"
       ],
       [
         "R1",
@@ -595,9 +633,12 @@
         "R3"
       ],
       [
-        "R2",
+        "R9",
+        "R10"
+      ],
+      [
         "R6",
-        "R7"
+        "R8"
       ]
     ],
     "extra": {}
@@ -613,13 +654,12 @@
     "case": "vehicle",
     "predicted": [
       [
-        "R1",
-        "R2",
-        "R3"
-      ],
-      [
         "R9",
         "R10"
+      ],
+      [
+        "R6",
+        "R8"
       ],
       [
         "R2",
@@ -627,8 +667,9 @@
         "R7"
       ],
       [
-        "R6",
-        "R8"
+        "R1",
+        "R2",
+        "R3"
       ]
     ],
     "extra": {}
@@ -642,12 +683,9 @@
         "R4"
       ],
       [
-        "R9",
-        "R10"
-      ],
-      [
+        "R2",
         "R6",
-        "R8"
+        "R7"
       ],
       [
         "R1",
@@ -655,9 +693,12 @@
         "R3"
       ],
       [
-        "R2",
+        "R9",
+        "R10"
+      ],
+      [
         "R6",
-        "R7"
+        "R8"
       ]
     ],
     "extra": {}
@@ -667,12 +708,12 @@
     "case": "vehicle",
     "predicted": [
       [
-        "R2",
-        "R4"
-      ],
-      [
         "R1",
         "R2"
+      ],
+      [
+        "R2",
+        "R4"
       ],
       [
         "R2",
@@ -694,9 +735,8 @@
     "case": "vehicle",
     "predicted": [
       [
-        "R1",
-        "R2",
-        "R3"
+        "R6",
+        "R8"
       ],
       [
         "R2",
@@ -708,8 +748,9 @@
         "R7"
       ],
       [
-        "R6",
-        "R8"
+        "R1",
+        "R2",
+        "R3"
       ]
     ],
     "extra": {
@@ -726,7 +767,18 @@
         ],
         "different": [],
         "unaligned": [],
-        "status_mismatch": []
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {
+          "speed": [
+            "vehicle_speed",
+            "driving_speed"
+          ],
+          "warning_light": [
+            "dashboard_warning_light",
+            "warning_light_on"
+          ]
+        }
       },
       "first_try_failures": 0,
       "gave_up": [],
@@ -743,12 +795,9 @@
         "R4"
       ],
       [
-        "R9",
-        "R10"
-      ],
-      [
+        "R2",
         "R6",
-        "R8"
+        "R7"
       ],
       [
         "R1",
@@ -756,9 +805,12 @@
         "R3"
       ],
       [
-        "R2",
+        "R9",
+        "R10"
+      ],
+      [
         "R6",
-        "R7"
+        "R8"
       ]
     ],
     "extra": {
@@ -775,7 +827,9 @@
         ],
         "different": [],
         "unaligned": [],
-        "status_mismatch": []
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
       },
       "first_try_failures": 0,
       "gave_up": [],

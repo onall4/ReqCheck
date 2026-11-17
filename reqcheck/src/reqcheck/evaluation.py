@@ -23,7 +23,7 @@ from . import prompts
 from .compile import Compiled, conj
 from .groundtruth import minimal_conflicts
 from .llm import LLMClient, PendingLLM, ask_json
-from .model import Requirement, Spec
+from .model import Requirement, Spec, free_vars
 from .pipeline import Analysis, analyze
 from .solve import Checker, Status
 from .split import split_document
@@ -241,19 +241,44 @@ def classification_accuracy(case: Case, analysis: Analysis) -> tuple[int, int, l
     return len(case.items) - len(wrong), len(case.items), wrong
 
 
+def _type_class(t: str) -> str:
+    return "num" if t in ("int", "real") else t
+
+
+def _align_score(v, g) -> float:
+    if v.kind != g.kind or _type_class(v.type) != _type_class(g.type):
+        return 0.0
+    if v.name == g.name:
+        return 3.0
+    if set(v.synonyms) & set(g.synonyms):
+        return 2.0
+    best = 0.0
+    for a in v.synonyms:
+        for b in g.synonyms:
+            short, long_ = sorted((a, b), key=len)
+            if len(short) >= 3 and short in long_:  # 过短的子串（如“模式”）不足以说明是同一个概念
+                best = max(best, len(short) / len(long_))
+    return best
+
+
 def _align(llm: Spec, gold: Spec) -> dict[str, str]:
-    """按变量名或叫法（子串匹配）把 LLM 的变量对齐到标准模型的变量，要求类别和类型一致。"""
+    """把 LLM 的变量对齐到标准模型中最匹配的变量：要求类别和类型类别（布尔 / 枚举 / 数值）一致，
+    依次比较变量名、相同叫法、叫法的子串重合程度。"""
     out = {}
     for v in llm.variables:
-        for g in gold.variables:
-            if v.kind != g.kind or (v.type in ("int", "real")) != (g.type in ("int", "real")):
-                continue
-            names = {v.name, *v.synonyms}
-            gnames = {g.name, *g.synonyms}
-            if names & gnames or any(a in b or b in a for a in v.synonyms for b in g.synonyms):
-                out[v.name] = g.name
-                break
+        scored = [(_align_score(v, g), g.name) for g in gold.variables]
+        score_, name = max(scored, default=(0.0, None))
+        if score_ > 0:
+            out[v.name] = name
     return out
+
+
+def split_terms(llm: Spec, gold: Spec) -> dict[str, list[str]]:
+    """标准模型中被 LLM 拆成多个变量的概念（术语拆分）：标准变量 → 对齐到它的 LLM 变量。"""
+    inv: dict[str, list[str]] = {}
+    for a, g in _align(llm, gold).items():
+        inv.setdefault(g, []).append(a)
+    return {g: vs for g, vs in inv.items() if len(vs) > 1}
 
 
 def _rename(r: Requirement, mapping: dict[str, str]) -> Optional[Requirement]:
@@ -280,7 +305,16 @@ def translation_accuracy(case: Case, analysis: Analysis) -> dict:
     mapping = _align(analysis.spec, case.gold_spec)
     gc = Compiled(case.gold_spec)
     base = conj(gc.env_constraints() + gc.output_ranges(gc.y))
-    res = {"equivalent": [], "different": [], "unaligned": [], "status_mismatch": []}
+    res = {"equivalent": [], "different": [], "unaligned": [], "status_mismatch": [], "flipped": [],
+           "split_terms": split_terms(analysis.spec, case.gold_spec)}
+    gvars = {**gc.x, **gc.y}
+    bools = {v.name for v in case.gold_spec.variables if v.type == "bool"}
+
+    def equivalent(f) -> bool:
+        s = z3.Solver()
+        s.set("timeout", 10_000)
+        s.add(base, f != gc.requirement(g, gc.y))
+        return s.check() == z3.unsat
     gold_reqs = {r.id: r for r in case.gold_spec.requirements}
     for r in analysis.spec.requirements:
         g = gold_reqs.get(r.id)
@@ -300,10 +334,27 @@ def translation_accuracy(case: Case, analysis: Analysis) -> dict:
         except (KeyError, ValueError, z3.Z3Exception):
             res["unaligned"].append(r.id)
             continue
-        s = z3.Solver()
-        s.set("timeout", 10_000)
-        s.add(base, fr != gc.requirement(g, gc.y))
-        res["equivalent" if s.check() == z3.unsat else "different"].append(r.id)
+        if equivalent(fr):
+            res["equivalent"].append(r.id)
+            continue
+        # 布尔变量可能与标准模型极性相反（如“电源断开”对“电源接通”）：逐一尝试翻转其中若干个变量
+        used = sorted(free_vars(renamed.condition) | free_vars(renamed.response) if renamed.condition
+                      else free_vars(renamed.response)) if renamed.response else []
+        flippable = [n for n in used if n in bools]
+        found = False
+        for k in range(1, len(flippable) + 1):
+            for combo in combinations(flippable, k):
+                f = z3.substitute(fr, *[(gvars[n], z3.Not(gvars[n])) for n in combo])
+                if equivalent(f):
+                    found = True
+                    break
+            if found:
+                break
+        if found:
+            res["equivalent"].append(r.id)
+            res["flipped"].append(r.id)
+        else:
+            res["different"].append(r.id)
     return res
 
 
@@ -455,13 +506,17 @@ def render_markdown(cases: list[Case], results: list[SystemResult]) -> str:
 
     rq = [r for r in results if r.system == "reqcheck"]
     if rq:
-        lines += ["", "## ReqCheck 流水线质量", "", "| 用例 | 条目分类 | 形式化等价 / 不等价 / 未对齐 / 状态不一致 | M4 警告 |",
-                  "| --- | --- | --- | --- |"]
+        lines += ["", "## ReqCheck 流水线质量", "",
+                  "形式化等价包括变量极性相反、翻转后等价的情况；未对齐多为建模方式不同（如一个枚举对应多个布尔变量）。", "",
+                  "| 用例 | 条目分类 | 形式化等价 / 不等价 / 未对齐 / 状态不一致 | 术语拆分 | M4 警告 |",
+                  "| --- | --- | --- | --- | --- |"]
         for r in rq:
             ok, total, _ = r.extra["classification"]
             t = r.extra["translation"]
+            split = "；".join(f"{g} → {'、'.join(vs)}" for g, vs in t.get("split_terms", {}).items()) or "无"
             lines.append(f"| {r.case} | {ok}/{total} | {len(t['equivalent'])} / {len(t['different'])} / "
-                         f"{len(t['unaligned'])} / {len(t['status_mismatch'])} | {sum(len(v) for v in r.extra['flags'].values())} |")
+                         f"{len(t['unaligned'])} / {len(t['status_mismatch'])} | {split} | "
+                         f"{sum(len(v) for v in r.extra['flags'].values())} |")
     ab = [r for r in results if r.system in ("ablate-noterms", "ablate-smt")]
     if ab:
         lines += ["", "## 消融实验的翻译质量", "",

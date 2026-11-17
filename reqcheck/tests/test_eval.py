@@ -100,3 +100,26 @@ def test_connectivity_pruning_matches_unpruned(car_ext):
             if not any(f <= s for f in naive) and is_conflicting(car_ext, set(s)):
                 naive.append(s)
     assert set(minimal_conflicts(car_ext, 4)) == set(naive)
+
+
+def test_alignment_polarity_split_and_short_substrings(cases):
+    """对齐：极性相反的布尔变量翻转后算等价；多个变量对应同一概念记为术语拆分；“模式”这类过短子串不算匹配。"""
+    from reqcheck.evaluation import _align, translation_accuracy
+    from reqcheck.model import Requirement, Spec, Variable, not_, var
+
+    vehicle = next(c for c in cases if c.name == "vehicle")
+    gold = vehicle.gold_spec
+    vs = [v for v in gold.variables if v.name not in ("prompt_off", "sound_light")] + [
+        Variable(name="prompt_on", kind="input", type="bool", synonyms=["驾驶员关闭提示功能时的提示开关"]),
+        Variable(name="sound_a", kind="output", type="bool", synonyms=["声光提示"]),
+        Variable(name="sound_b", kind="output", type="bool", synonyms=["声光提示信号"]),
+        Variable(name="some_mode", kind="input", type="bool", synonyms=["模式"]),
+    ]
+    r2 = Requirement(id="R2", text="x", pattern="prohibition", condition=not_(var("prompt_on")),
+                     modality="shall_not", response=var("sound_a"))
+    llm = Spec(variables=vs, requirements=[r2])
+    m = _align(llm, gold)
+    assert m["prompt_on"] == "prompt_off" and "some_mode" not in m
+    t = translation_accuracy(vehicle, type("A", (), {"spec": llm})())
+    assert "R2" in t["equivalent"] and t["flipped"] == ["R2"]  # ¬prompt_on 对应 prompt_off，需要翻转
+    assert t["split_terms"] == {"sound_light": ["sound_a", "sound_b"]}
