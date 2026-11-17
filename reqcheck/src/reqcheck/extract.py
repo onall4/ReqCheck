@@ -69,6 +69,57 @@ def extract_terms(client: LLMClient, items: list[Item]) -> TermModel:
                     user=f"需求条目：\n{_items_text(items)}", model=TermModel, tag="terms", validate=validate)
 
 
+# ---------------------------------------------------------------- M2 术语复核
+
+
+class TermMerge(_Draft):
+    keep: str = Field(description="保留的变量名")
+    merge: list[str] = Field(min_length=1, description="并入 keep 的变量名")
+    reason: str = Field(description="依据原文说明它们为何指同一事物")
+
+
+class TermReview(_Draft):
+    merges: list[TermMerge] = Field(default_factory=list)
+
+
+def review_terms(client: LLMClient, terms: TermModel, items: list[Item]) -> TermReview:
+    """复核术语表：找出指同一事物、却被定义成不同变量的情况（选题报告第 2 节“跨需求术语不一致”）。"""
+    vm = {v.name: v for v in terms.variables}
+
+    def validate(r: TermReview) -> list[str]:
+        errs, used = [], set()
+        for m in r.merges:
+            for n in [m.keep, *m.merge]:
+                if n not in vm:
+                    errs.append(f"变量 {n} 不存在")
+                elif n in used:
+                    errs.append(f"变量 {n} 出现在多个合并中")
+                used.add(n)
+            if m.keep in m.merge:
+                errs.append(f"{m.keep} 不能同时是 keep 和 merge")
+            for n in m.merge:
+                if m.keep in vm and n in vm:
+                    a, b = vm[m.keep], vm[n]
+                    if (a.kind, a.type, a.enum_values) != (b.kind, b.type, b.enum_values):
+                        errs.append(f"{n} 与 {m.keep} 的类别或类型不同，不能合并")
+        return errs
+
+    return ask_json(client, system=prompts.terms_review_system(prompts.schema_block(TermReview)),
+                    user=f"需求条目：\n{_items_text(items)}\n\n术语表：\n{terms.variables_json()}",
+                    model=TermReview, tag="glossary-review", validate=validate)
+
+
+def apply_merges(terms: TermModel, review: TermReview) -> TermModel:
+    vm = {v.name: v for v in terms.variables}
+    dropped = set()
+    for m in review.merges:
+        keep = vm[m.keep]
+        syn = list(dict.fromkeys([*keep.synonyms, *(s for n in m.merge for s in vm[n].synonyms)]))
+        vm[m.keep] = keep.model_copy(update={"synonyms": syn})
+        dropped |= set(m.merge)
+    return terms.model_copy(update={"variables": [vm[v.name] for v in terms.variables if v.name not in dropped]})
+
+
 # ---------------------------------------------------------------- M3
 
 

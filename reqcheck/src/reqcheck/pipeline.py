@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .check import check_spec
-from .extract import TermModel, extract_terms, formalize_assumption, formalize_requirement
+from .extract import TermModel, apply_merges, extract_terms, formalize_assumption, formalize_requirement, review_terms
 from .llm import LLMClient, LLMError, PendingLLM
 from .model import Assumption, Requirement, Spec, free_vars
 from .render import paraphrase
@@ -67,7 +67,7 @@ def _restrict_first_version(spec: Spec) -> Spec:
     return Spec(variables=[v for v in spec.variables if v.name not in bad], assumptions=asms, requirements=reqs)
 
 
-def analyze(text: str, client: LLMClient, samples: int = 3, tests: bool = True,
+def analyze(text: str, client: LLMClient, samples: int = 3, tests: bool = True, term_review: bool = True,
             progress: Optional[Progress] = None) -> Analysis:
     say = progress or (lambda _m: None)
 
@@ -79,6 +79,16 @@ def analyze(text: str, client: LLMClient, samples: int = 3, tests: bool = True,
     say(f"M2 抽取术语（{len(items)} 个条目）")
     terms = extract_terms(client, items)
     notes: list[str] = []
+    if term_review:
+        say("M2 术语复核")
+        try:
+            review = review_terms(client, terms, items)
+        except LLMError as ex:
+            notes.append(f"术语复核失败，沿用原术语表：{ex}")
+        else:
+            for m in review.merges:
+                notes.append(f"术语复核：{'、'.join(m.merge)} 并入 {m.keep}（{m.reason}）")
+            terms = apply_merges(terms, review)
 
     reqs: list[Requirement] = []
     asms: list[Assumption] = []

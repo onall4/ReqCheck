@@ -167,9 +167,10 @@ def test_queue_rounds_match_direct_run(tmp_path, analysis):
     else:
         pytest.fail("10 轮内未完成")
     assert rounds[0] == ["terms"]
-    assert "formalize:R1" in rounds[1] and "assumption:R3" in rounds[1]  # 同一阶段的请求一起提交
-    assert rounds[2] == ["formalize:R2"]  # R2 第一次输出未通过静态校验，带反馈重试
-    assert rounds[3] == ["tests:R1", "tests:R2"]
+    assert rounds[1] == ["glossary-review"]
+    assert "formalize:R1" in rounds[2] and "assumption:R3" in rounds[2]  # 同一阶段的请求一起提交
+    assert rounds[3] == ["formalize:R2"]  # R2 第一次输出未通过静态校验，带反馈重试
+    assert rounds[4] == ["tests:R1", "tests:R2"]
     assert result.spec == analysis.spec
     assert q.pending() == []
 
@@ -197,3 +198,25 @@ def test_solver_unknown_is_reported_as_undetermined(analysis, monkeypatch):
     chk = RequirementCheck("R1", "", tests=results, undetermined_pairs=cmp_.undetermined)
     assert any("测试用例未能判定" in f for f in chk.flags)
     assert any("等价性未能判定" in f for f in chk.flags)
+
+
+def test_glossary_review_merges_split_terms():
+    """术语复核把指同一事物的变量合并，之后的形式化看到的是合并后的术语表。"""
+    import json as _json
+
+    from fake_llm import TERMS, handler as base
+    from reqcheck.extract import TermModel, TermReview, apply_merges, review_terms
+    from reqcheck.split import split_document
+
+    terms = TermModel.model_validate({**TERMS, "variables": [*TERMS["variables"], {
+        "name": "audio_light_cue", "kind": "output", "type": "bool", "synonyms": ["声光信号"]}]})
+    review = {"merges": [{"keep": "sound_light", "merge": ["audio_light_cue"], "reason": "同一输出"}]}
+    bad = {"merges": [{"keep": "sound_light", "merge": ["speed"], "reason": "x"}]}  # 类别类型不同，应被拦下
+    answers = iter([bad, review])
+    client = FakeClient(lambda tag, s, u, n: _json.dumps(next(answers)))
+    r = review_terms(client, terms, split_document(DOC))
+    assert r == TermReview.model_validate(review) and len(client.calls) == 2
+    merged = apply_merges(terms, r)
+    names = [v.name for v in merged.variables]
+    assert "audio_light_cue" not in names
+    assert next(v for v in merged.variables if v.name == "sound_light").synonyms == ["声光提示", "声光信号"]

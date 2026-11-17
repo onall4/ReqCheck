@@ -74,6 +74,8 @@ def test_pipeline_runs_on_deepseek_client():
 def _tag_of(system: str, user: str) -> str:
     first = user.splitlines()[0]
     item = first.split("：", 1)[1] if first.startswith("编号") else ""
+    if "复核需求冲突检测工具 ReqCheck 的术语表" in system:
+        return "glossary-review"
     if "建立术语模型" in system:
         return "terms"
     if "领域假设" in system and "翻译为逻辑表达式" in system:

@@ -73,6 +73,8 @@ def handler(tag: str, system: str, user: str, sample: int) -> str:
     retry = "上一次的输出存在以下问题" in user
     if tag == "terms":
         return json.dumps(TERMS, ensure_ascii=False)
+    if tag == "glossary-review":
+        return json.dumps({"merges": []})
     if tag == "formalize:R1":
         return json.dumps(R1_GE if sample == 2 else R1_OK)
     if tag == "formalize:R2":

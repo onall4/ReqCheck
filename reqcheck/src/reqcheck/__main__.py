@@ -199,6 +199,7 @@ def _main(argv: list[str] | None = None) -> int:
     pa.add_argument("--out", default="out", help="输出目录（spec.json、analysis.json）")
     pa.add_argument("--samples", type=int, default=3, help="每条需求的翻译采样次数（用于等价性检查）")
     pa.add_argument("--no-tests", action="store_true", help="不生成独立测试用例")
+    pa.add_argument("--no-term-review", action="store_true", help="跳过术语复核")
     pa.add_argument("--confirm-inferred", action="store_true", help="确认全部推测假设（默认不使用）")
     pa.add_argument("--suggest", action="store_true", help="为每个冲突生成并验证修改方案")
     pa.add_argument("--method", choices=["cegis", "quantifier"], default="cegis")
@@ -252,7 +253,8 @@ def _main(argv: list[str] | None = None) -> int:
         try:
             client = _client(args)
             a = analyze(Path(args.doc).read_text(encoding="utf-8"), client, samples=args.samples,
-                        tests=not args.no_tests, progress=lambda m: print(f"[{m}]", file=sys.stderr))
+                        tests=not args.no_tests, term_review=not args.no_term_review,
+                        progress=lambda m: print(f"[{m}]", file=sys.stderr))
         except PendingLLM as ex:
             return _report_pending(ex, args.cache_dir)
         except LLMError as ex:

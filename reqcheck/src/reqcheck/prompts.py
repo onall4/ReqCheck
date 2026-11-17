@@ -49,6 +49,23 @@ def terms_system(schema: str) -> str:
 {schema}"""
 
 
+def terms_review_system(schema: str) -> str:
+    return f"""你负责复核需求冲突检测工具 ReqCheck 的术语表。术语表由另一次分析生成，可能把同一事物拆成了多个变量
+（例如文档前面说“出水阀”、后面说“排水阀门”，指的却是同一个部件），这会让工具漏掉跨条目的冲突。
+
+请对照需求条目原文，找出指同一事物、却被定义成不同变量的情况，在 merges 中给出：保留哪个变量（keep）、
+哪些变量并入它（merge），以及依据原文的理由。
+
+要求：
+- 只有在原文中确实指同一个概念时才合并；仅仅相关、有包含关系或因果关系的概念不要合并（例如“A 属于 B 的一种”
+  说明 A 和 B 是不同的概念，不能合并）。
+- 只能合并类别（input / output）和类型都相同的变量。
+- 不确定时不要合并。没有需要合并的变量时返回空列表。
+
+只输出一个 JSON 对象，符合以下 JSON Schema：
+{schema}"""
+
+
 def formalize_system(schema: str, terms_json: str) -> str:
     return f"""你是形式化专家，负责把一条自然语言需求翻译为 ReqCheck 的结构化需求模型。
 
