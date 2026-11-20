@@ -1,0 +1,229 @@
+[
+  {
+    "system": "reqcheck",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E5",
+        "E6"
+      ],
+      [
+        "E2",
+        "E3"
+      ],
+      [
+        "E4",
+        "E7"
+      ],
+      [
+        "E4",
+        "E5"
+      ]
+    ],
+    "extra": {
+      "classification": [
+        10,
+        12,
+        [
+          "E4：标准为 unsupported，实际为 requirement",
+          "E10：标准为 unsupported，实际为 other"
+        ]
+      ],
+      "translation": {
+        "equivalent": [
+          "E2",
+          "E3",
+          "E7",
+          "E9",
+          "E12"
+        ],
+        "different": [
+          "E5",
+          "E6"
+        ],
+        "unaligned": [
+          "E1",
+          "E11"
+        ],
+        "status_mismatch": [
+          "E4"
+        ],
+        "flipped": [],
+        "split_terms": {}
+      },
+      "flags": {
+        "E6": [
+          "多次翻译给出的状态不一致：['formalized', 'formalized', 'needs_clarification']"
+        ]
+      },
+      "notes": []
+    }
+  },
+  {
+    "system": "reqcheck-enum",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E2",
+        "E3"
+      ],
+      [
+        "E4",
+        "E7"
+      ],
+      [
+        "E6",
+        "E7"
+      ],
+      [
+        "E5",
+        "E6"
+      ],
+      [
+        "E4",
+        "E5"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "sat-only",
+    "case": "ertms",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "solver-on-gold",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E2",
+        "E3"
+      ],
+      [
+        "E5",
+        "E6"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-doc",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E7",
+        "E9"
+      ],
+      [
+        "E2",
+        "E3"
+      ],
+      [
+        "E11",
+        "E12"
+      ],
+      [
+        "E5",
+        "E6"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-pair",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E7",
+        "E9"
+      ],
+      [
+        "E2",
+        "E3"
+      ],
+      [
+        "E11",
+        "E12"
+      ],
+      [
+        "E5",
+        "E6"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "reqcheck",
+    "case": "themas",
+    "predicted": [],
+    "extra": {
+      "classification": [
+        10,
+        12,
+        [
+          "T4：标准为 requirement，实际为 unsupported",
+          "T12：标准为 unsupported，实际为 requirement"
+        ]
+      ],
+      "translation": {
+        "equivalent": [
+          "T10"
+        ],
+        "different": [],
+        "unaligned": [
+          "T3",
+          "T9"
+        ],
+        "status_mismatch": [
+          "T4",
+          "T12"
+        ],
+        "flipped": [],
+        "split_terms": {}
+      },
+      "flags": {},
+      "notes": []
+    }
+  },
+  {
+    "system": "reqcheck-enum",
+    "case": "themas",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "sat-only",
+    "case": "themas",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "solver-on-gold",
+    "case": "themas",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "llm-doc",
+    "case": "themas",
+    "predicted": [
+      [
+        "T9",
+        "T10"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-pair",
+    "case": "themas",
+    "predicted": [
+      [
+        "T9",
+        "T10"
+      ]
+    ],
+    "extra": {}
+  }
+]
