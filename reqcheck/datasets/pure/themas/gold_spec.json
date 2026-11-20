@@ -1,0 +1,279 @@
+{
+  "variables": [
+    {
+      "name": "temperature",
+      "kind": "input",
+      "type": "real",
+      "unit": "°F",
+      "synonyms": [
+        "current temperature value"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "valid_low",
+      "kind": "input",
+      "type": "real",
+      "unit": "°F",
+      "synonyms": [
+        "lower value of the valid temperature range"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "valid_high",
+      "kind": "input",
+      "type": "real",
+      "unit": "°F",
+      "synonyms": [
+        "upper value of the valid temperature range"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "invalid_status",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "invalid temperature status",
+        "invalid temperature"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "valid_status",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "valid temperature status"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "limit_exceeded",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "temperature limit has been exceeded"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "beeps_500_700",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "alternating 500 Hz and 700 Hz beeps"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "beeps_1000_1500",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "alternating 1000 Hz and 1500 Hz beeps"
+      ],
+      "source": "document"
+    }
+  ],
+  "assumptions": [],
+  "requirements": [
+    {
+      "id": "T1",
+      "text": "...maximum deviation value of 3 degrees Fahrenheit.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "needs_clarification",
+      "issues": [
+        "系统无法控制温度计报告的温度，含义不明"
+      ]
+    },
+    {
+      "id": "T2",
+      "text": "...only respond to temperatures ... within the specified valid range.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "needs_clarification",
+      "issues": [
+        "“respond”含义不明"
+      ]
+    },
+    {
+      "id": "T3",
+      "text": "If the current temperature value is strictly less than ... output an invalid temperature status.",
+      "pattern": "conditional",
+      "condition": {
+        "op": "or",
+        "args": [
+          {
+            "op": "<",
+            "lhs": {
+              "op": "var",
+              "name": "temperature"
+            },
+            "rhs": {
+              "op": "var",
+              "name": "valid_low"
+            }
+          },
+          {
+            "op": ">",
+            "lhs": {
+              "op": "var",
+              "name": "temperature"
+            },
+            "rhs": {
+              "op": "var",
+              "name": "valid_high"
+            }
+          }
+        ]
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "invalid_status"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "T4",
+      "text": "Otherwise, the THEMAS system shall output a valid temperature status.",
+      "pattern": "conditional",
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": ">=",
+            "lhs": {
+              "op": "var",
+              "name": "temperature"
+            },
+            "rhs": {
+              "op": "var",
+              "name": "valid_low"
+            }
+          },
+          {
+            "op": "<=",
+            "lhs": {
+              "op": "var",
+              "name": "temperature"
+            },
+            "rhs": {
+              "op": "var",
+              "name": "valid_high"
+            }
+          }
+        ]
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "valid_status"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "T5",
+      "text": "...If T = LO or UO = T then ... temperature limit has been exceeded.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "needs_clarification",
+      "issues": [
+        "比较运算符缺失"
+      ]
+    },
+    {
+      "id": "T6",
+      "text": "If LO = T = UO, then this process shall output the temperature status.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "needs_clarification",
+      "issues": [
+        "比较运算符缺失"
+      ]
+    },
+    {
+      "id": "T7",
+      "text": "...Condition 1: LT = T = UT ... turn off both the heating unit and the cooling unit.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "needs_clarification",
+      "issues": [
+        "比较运算符缺失"
+      ]
+    },
+    {
+      "id": "T8",
+      "text": "...turn on the heating unit if LO = T LT or the cooling unit if UT T = UO.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "needs_clarification",
+      "issues": [
+        "比较运算符与变量缺失"
+      ]
+    },
+    {
+      "id": "T9",
+      "text": "If the system detects an invalid temperature, ... 500 Hz and 700 Hz beeps ...",
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "invalid_status"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "beeps_500_700"
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "T10",
+      "text": "If the system detects a temperature limit has been exceeded, ... 1000 Hz and 1500 Hz beeps ...",
+      "pattern": "universal",
+      "modality": "shall",
+      "response": {
+        "op": "implies",
+        "lhs": {
+          "op": "var",
+          "name": "limit_exceeded"
+        },
+        "rhs": {
+          "op": "var",
+          "name": "beeps_1000_1500"
+        }
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "T11",
+      "text": "Each beep shall have a three - quarter second duration.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "时序需求"
+      ]
+    },
+    {
+      "id": "T12",
+      "text": "When the THEMAS system is initialized, it shall first turn off all the heating and cooling units.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "“first”表示时序先后"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,323 @@
+{
+  "variables": [
+    {
+      "name": "stationary",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "stationary"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "selects_shunting",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "driver’s selection"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "selects_exit",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "driver selects exit from shunting"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "estop_received",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "received an emergency stop"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "passed_estop_location",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "already passed the location for the emergency stop"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "passing_stop_signal",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "passes a stop-signal",
+        "passes the stop signal"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "isolated",
+      "kind": "input",
+      "type": "bool",
+      "synonyms": [
+        "trainborne equipment is isolated"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "enter_shunting",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "Transfer to Shunting"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "exit_shunting",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "Exit from Shunting"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "estop_brake",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "command the emergency brake (in response to the emergency stop)"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "emergency_brake",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "emergency brake shall be triggered"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "train_trip",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "train trip function"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "show_etcs_info",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "show any ETCS information"
+      ],
+      "source": "document"
+    },
+    {
+      "name": "estop_indication",
+      "kind": "output",
+      "type": "bool",
+      "synonyms": [
+        "emergency stop shall be indicated"
+      ],
+      "source": "document"
+    }
+  ],
+  "assumptions": [],
+  "requirements": [
+    {
+      "id": "E1",
+      "text": "Transfer to Shunting on driver’s selection shall only be possible when stationary.",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "var",
+            "name": "selects_shunting"
+          },
+          {
+            "op": "not",
+            "arg": {
+              "op": "var",
+              "name": "stationary"
+            }
+          }
+        ]
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "enter_shunting"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "E2",
+      "text": "Exit from Shunting shall only be possible when the train is stationary.",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "not",
+        "arg": {
+          "op": "var",
+          "name": "stationary"
+        }
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "exit_shunting"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "E3",
+      "text": "Exit from Shunting shall take place when the driver selects exit from shunting.",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "selects_exit"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "exit_shunting"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "E4",
+      "text": "The driver shall be able to release an ETCS emergency brake application when stationary.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "能力性表述（shall be able to），不是对系统输出的约束"
+      ]
+    },
+    {
+      "id": "E5",
+      "text": "When a train has received an emergency stop ETCS shall command the emergency brake.",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "estop_received"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "estop_brake"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "E6",
+      "text": "If the train has already passed the location for the emergency stop the command shall be ignored.",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "passed_estop_location"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "estop_brake"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "E7",
+      "text": "When a traction unit passes a stop-signal the emergency brake shall be triggered.",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "passing_stop_signal"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "emergency_brake"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "E8",
+      "text": "The emergency brake shall be applied until the traction unit is stationary.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "时序需求（until）"
+      ]
+    },
+    {
+      "id": "E9",
+      "text": "When the train passes the stop signal, the train trip function shall be suppressed.",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "passing_stop_signal"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "train_trip"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "E10",
+      "text": "The driver shall select an override control according to the permission received.",
+      "pattern": "universal",
+      "modality": "shall",
+      "status": "out_of_scope",
+      "issues": [
+        "对驾驶员而非系统的要求"
+      ]
+    },
+    {
+      "id": "E11",
+      "text": "When the ETCS trainborne equipment is isolated, the system shall not show any ETCS information other than the fact that the system is isolated.",
+      "pattern": "prohibition",
+      "condition": {
+        "op": "var",
+        "name": "isolated"
+      },
+      "modality": "shall_not",
+      "response": {
+        "op": "var",
+        "name": "show_etcs_info"
+      },
+      "status": "formalized",
+      "issues": []
+    },
+    {
+      "id": "E12",
+      "text": "The emergency stop shall be indicated to the driver on the DMI.",
+      "pattern": "conditional",
+      "condition": {
+        "op": "var",
+        "name": "estop_received"
+      },
+      "modality": "shall",
+      "response": {
+        "op": "var",
+        "name": "estop_indication"
+      },
+      "status": "formalized",
+      "issues": []
+    }
+  ]
+}

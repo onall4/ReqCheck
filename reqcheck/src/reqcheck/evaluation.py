@@ -43,6 +43,10 @@ class Case:
     conflicts: list[Conflict]
     types: dict[Conflict, list[str]]
     distractors: list[Conflict]
+    disputed: list[Conflict] = field(default_factory=list)  # 需额外解释的潜在冲突，评分时忽略
+
+    def scored(self, predicted: set[Conflict]) -> set[Conflict]:
+        return {p for p in predicted if p not in self.disputed}
 
 
 def load_dataset(path: str | Path) -> list[Case]:
@@ -58,6 +62,7 @@ def load_dataset(path: str | Path) -> list[Case]:
             conflicts=conflicts,
             types={frozenset(c["ids"]): c.get("types", []) for c in gold["conflicts"]},
             distractors=[frozenset(x["ids"]) for x in gold.get("distractors", [])],
+            disputed=[frozenset(x["ids"]) for x in gold.get("disputed", [])],
         ))
     return cases
 
@@ -459,7 +464,7 @@ def render_markdown(cases: list[Case], results: list[SystemResult]) -> str:
             if r is None:
                 cells.append("—")
                 continue
-            sc = score(r.predicted, set(c.conflicts))
+            sc = score(c.scored(r.predicted), set(c.conflicts))
             total = total + sc
             cells.append(_fmt(sc))
         lines.append(f"| {SYSTEMS[s]} | " + " | ".join(cells) + f" | {_fmt(total)} | {total.tp} / {total.fp} / {total.fn} |")
@@ -475,7 +480,7 @@ def render_markdown(cases: list[Case], results: list[SystemResult]) -> str:
             if r is None:
                 cells.append("—")
                 continue
-            sl = score_lenient(r.predicted, set(c.conflicts))
+            sl = score_lenient(c.scored(r.predicted), set(c.conflicts))
             total_l = total_l + sl
             cells.append(_fmt(sl))
         lines.append(f"| {SYSTEMS[s]} | " + " | ".join(cells) + f" | {_fmt(total_l)} |")
@@ -535,9 +540,10 @@ def render_markdown(cases: list[Case], results: list[SystemResult]) -> str:
             r = next((x for x in results if x.system == s and x.case == c.name), None)
             if r is None:
                 continue
-            fp = [','.join(sorted(p, key=_idkey)) for p in r.predicted - set(c.conflicts)]
+            fp = [','.join(sorted(p, key=_idkey)) for p in c.scored(r.predicted) - set(c.conflicts)]
+            dis = [','.join(sorted(p, key=_idkey)) for p in r.predicted if p in c.disputed]
             fn = [','.join(sorted(g, key=_idkey)) for g in set(c.conflicts) - r.predicted]
-            lines.append(f"- {SYSTEMS[s]}：漏报 {fn or '无'}；误报 {fp or '无'}")
+            lines.append(f"- {SYSTEMS[s]}：漏报 {fn or '无'}；误报 {fp or '无'}" + (f"；报出有争议的组合 {dis}" if dis else ""))
             if s == "reqcheck":
                 _, _, wrong = r.extra["classification"]
                 t = r.extra["translation"]

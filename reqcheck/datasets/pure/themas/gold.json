@@ -1,0 +1,28 @@
+{
+  "domain": "themas",
+  "items": {
+    "T1": "unsupported",
+    "T2": "unsupported",
+    "T3": "requirement",
+    "T4": "requirement",
+    "T5": "unsupported",
+    "T6": "unsupported",
+    "T7": "unsupported",
+    "T8": "unsupported",
+    "T9": "requirement",
+    "T10": "requirement",
+    "T11": "unsupported",
+    "T12": "unsupported"
+  },
+  "conflicts": [],
+  "distractors": [
+    {
+      "ids": [
+        "T3",
+        "T4"
+      ],
+      "note": "条件互斥（越界与在界内），不冲突"
+    }
+  ],
+  "disputed": []
+}

@@ -1,0 +1,62 @@
+{
+  "domain": "ertms",
+  "items": {
+    "E1": "requirement",
+    "E2": "requirement",
+    "E3": "requirement",
+    "E4": "unsupported",
+    "E5": "requirement",
+    "E6": "requirement",
+    "E7": "requirement",
+    "E8": "unsupported",
+    "E9": "requirement",
+    "E10": "unsupported",
+    "E11": "requirement",
+    "E12": "requirement"
+  },
+  "conflicts": [
+    {
+      "ids": [
+        "E2",
+        "E3"
+      ],
+      "types": [
+        "direct"
+      ]
+    },
+    {
+      "ids": [
+        "E5",
+        "E6"
+      ],
+      "types": [
+        "direct"
+      ]
+    }
+  ],
+  "distractors": [
+    {
+      "ids": [
+        "E1",
+        "E2"
+      ],
+      "note": "两条都只限制停车时才能进入 / 退出调车，彼此不冲突"
+    }
+  ],
+  "disputed": [
+    {
+      "ids": [
+        "E7",
+        "E9"
+      ],
+      "note": "若“抑制 train trip 功能”即“经过停车信号时不触发紧急制动”，则与 E7 冲突；原文在 4.5.2 语境下（越过信号许可）成立"
+    },
+    {
+      "ids": [
+        "E11",
+        "E12"
+      ],
+      "note": "若紧急停车提示属于“ETCS 信息”，且隔离时仍可能收到紧急停车，则冲突"
+    }
+  ]
+}

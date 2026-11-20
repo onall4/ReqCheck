@@ -123,3 +123,18 @@ def test_alignment_polarity_split_and_short_substrings(cases):
     t = translation_accuracy(vehicle, type("A", (), {"spec": llm})())
     assert "R2" in t["equivalent"] and t["flipped"] == ["R2"]  # ¬prompt_on 对应 prompt_off，需要翻转
     assert t["split_terms"] == {"sound_light": ["sound_a", "sound_b"]}
+
+
+def test_dataset_pure_ground_truth_and_disputed():
+    """真实文档节选：真值经穷举核对；有争议的组合评分时既不算命中也不算误报。"""
+    from reqcheck.evaluation import score
+
+    cases = load_dataset(DATASET.parent / "pure")
+    assert [c.name for c in cases] == ["ertms", "themas"]
+    for c in cases:
+        assert validate_case(c, max_size=5) == ([], [])
+    ertms = cases[0]
+    disputed = frozenset({"E7", "E9"})
+    assert disputed in ertms.disputed
+    s = score(ertms.scored(set(ertms.conflicts) | {disputed}), set(ertms.conflicts))
+    assert (s.tp, s.fp, s.fn) == (2, 0, 0)
