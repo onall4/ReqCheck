@@ -1,0 +1,194 @@
+[
+  {
+    "system": "reqcheck",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E2",
+        "E3"
+      ]
+    ],
+    "extra": {
+      "classification": [
+        10,
+        12,
+        [
+          "E6：标准为 requirement，实际为 unsupported",
+          "E10：标准为 unsupported，实际为 other"
+        ]
+      ],
+      "translation": {
+        "equivalent": [
+          "E2",
+          "E3",
+          "E7",
+          "E9",
+          "E12"
+        ],
+        "different": [
+          "E5"
+        ],
+        "unaligned": [
+          "E1",
+          "E11"
+        ],
+        "status_mismatch": [
+          "E6"
+        ],
+        "flipped": [],
+        "split_terms": {}
+      },
+      "flags": {},
+      "notes": []
+    }
+  },
+  {
+    "system": "reqcheck-enum",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E2",
+        "E3"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "sat-only",
+    "case": "ertms",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "solver-on-gold",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E2",
+        "E3"
+      ],
+      [
+        "E5",
+        "E6"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-doc",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E2",
+        "E3"
+      ],
+      [
+        "E11",
+        "E12"
+      ],
+      [
+        "E7",
+        "E9"
+      ],
+      [
+        "E5",
+        "E6"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-pair",
+    "case": "ertms",
+    "predicted": [
+      [
+        "E2",
+        "E3"
+      ],
+      [
+        "E11",
+        "E12"
+      ],
+      [
+        "E7",
+        "E9"
+      ],
+      [
+        "E5",
+        "E6"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "reqcheck",
+    "case": "themas",
+    "predicted": [],
+    "extra": {
+      "classification": [
+        11,
+        12,
+        [
+          "T4：标准为 requirement，实际为 unsupported"
+        ]
+      ],
+      "translation": {
+        "equivalent": [
+          "T10"
+        ],
+        "different": [],
+        "unaligned": [
+          "T3",
+          "T9"
+        ],
+        "status_mismatch": [
+          "T4"
+        ],
+        "flipped": [],
+        "split_terms": {}
+      },
+      "flags": {},
+      "notes": []
+    }
+  },
+  {
+    "system": "reqcheck-enum",
+    "case": "themas",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "sat-only",
+    "case": "themas",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "solver-on-gold",
+    "case": "themas",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "llm-doc",
+    "case": "themas",
+    "predicted": [
+      [
+        "T9",
+        "T10"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-pair",
+    "case": "themas",
+    "predicted": [
+      [
+        "T9",
+        "T10"
+      ]
+    ],
+    "extra": {}
+  }
+]

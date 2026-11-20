@@ -1,0 +1,519 @@
+[
+  {
+    "system": "reqcheck",
+    "case": "elevator",
+    "predicted": [
+      [
+        "R4",
+        "R5",
+        "R6"
+      ],
+      [
+        "R8",
+        "R9"
+      ],
+      [
+        "R1",
+        "R3",
+        "R8"
+      ],
+      [
+        "R7",
+        "R8"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      [
+        "R2",
+        "R7"
+      ]
+    ],
+    "extra": {
+      "classification": [
+        11,
+        11,
+        []
+      ],
+      "translation": {
+        "equivalent": [
+          "R1",
+          "R2",
+          "R3",
+          "R4",
+          "R5",
+          "R7",
+          "R8",
+          "R9"
+        ],
+        "different": [],
+        "unaligned": [],
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
+      },
+      "flags": {},
+      "notes": []
+    }
+  },
+  {
+    "system": "reqcheck-enum",
+    "case": "elevator",
+    "predicted": [
+      [
+        "R8",
+        "R9"
+      ],
+      [
+        "R4",
+        "R5",
+        "R6"
+      ],
+      [
+        "R1",
+        "R3",
+        "R8"
+      ],
+      [
+        "R7",
+        "R8"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      [
+        "R2",
+        "R7"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "sat-only",
+    "case": "elevator",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "solver-on-gold",
+    "case": "elevator",
+    "predicted": [
+      [
+        "R8",
+        "R9"
+      ],
+      [
+        "R4",
+        "R5",
+        "R6"
+      ],
+      [
+        "R1",
+        "R3",
+        "R8"
+      ],
+      [
+        "R7",
+        "R8"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      [
+        "R2",
+        "R7"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-doc",
+    "case": "elevator",
+    "predicted": [
+      [
+        "R8",
+        "R9"
+      ],
+      [
+        "R1",
+        "R2"
+      ],
+      [
+        "R4",
+        "R5",
+        "R6"
+      ],
+      [
+        "R1",
+        "R8"
+      ],
+      [
+        "R7",
+        "R8"
+      ],
+      [
+        "R2",
+        "R7"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-pair",
+    "case": "elevator",
+    "predicted": [
+      [
+        "R1",
+        "R2"
+      ],
+      [
+        "R8",
+        "R9"
+      ],
+      [
+        "R4",
+        "R5"
+      ],
+      [
+        "R1",
+        "R8"
+      ],
+      [
+        "R7",
+        "R8"
+      ],
+      [
+        "R2",
+        "R9"
+      ],
+      [
+        "R2",
+        "R7"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "reqcheck",
+    "case": "smarthome",
+    "predicted": [
+      [
+        "R2",
+        "R5"
+      ],
+      [
+        "R10",
+        "R11"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R6",
+        "R7",
+        "R8"
+      ]
+    ],
+    "extra": {
+      "classification": [
+        13,
+        13,
+        []
+      ],
+      "translation": {
+        "equivalent": [
+          "R1",
+          "R2",
+          "R4",
+          "R5",
+          "R6",
+          "R7",
+          "R9",
+          "R10",
+          "R11"
+        ],
+        "different": [],
+        "unaligned": [],
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
+      },
+      "flags": {},
+      "notes": []
+    }
+  },
+  {
+    "system": "reqcheck-enum",
+    "case": "smarthome",
+    "predicted": [
+      [
+        "R2",
+        "R5"
+      ],
+      [
+        "R10",
+        "R11"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R6",
+        "R7",
+        "R8"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "sat-only",
+    "case": "smarthome",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "solver-on-gold",
+    "case": "smarthome",
+    "predicted": [
+      [
+        "R6",
+        "R7",
+        "R8"
+      ],
+      [
+        "R10",
+        "R11"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R2",
+        "R5"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-doc",
+    "case": "smarthome",
+    "predicted": [
+      [
+        "R2",
+        "R5"
+      ],
+      [
+        "R6",
+        "R7",
+        "R8"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R10",
+        "R11"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-pair",
+    "case": "smarthome",
+    "predicted": [
+      [
+        "R2",
+        "R5"
+      ],
+      [
+        "R10",
+        "R11"
+      ],
+      [
+        "R1",
+        "R4"
+      ],
+      [
+        "R6",
+        "R7"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "reqcheck",
+    "case": "vehicle",
+    "predicted": [
+      [
+        "R6",
+        "R8"
+      ],
+      [
+        "R2",
+        "R6",
+        "R7"
+      ],
+      [
+        "R9",
+        "R10"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ]
+    ],
+    "extra": {
+      "classification": [
+        12,
+        12,
+        []
+      ],
+      "translation": {
+        "equivalent": [
+          "R1",
+          "R2",
+          "R4",
+          "R5",
+          "R6",
+          "R8",
+          "R9",
+          "R10"
+        ],
+        "different": [],
+        "unaligned": [],
+        "status_mismatch": [],
+        "flipped": [],
+        "split_terms": {}
+      },
+      "flags": {},
+      "notes": []
+    }
+  },
+  {
+    "system": "reqcheck-enum",
+    "case": "vehicle",
+    "predicted": [
+      [
+        "R2",
+        "R6",
+        "R7"
+      ],
+      [
+        "R6",
+        "R8"
+      ],
+      [
+        "R9",
+        "R10"
+      ],
+      [
+        "R2",
+        "R4"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "sat-only",
+    "case": "vehicle",
+    "predicted": [],
+    "extra": {}
+  },
+  {
+    "system": "solver-on-gold",
+    "case": "vehicle",
+    "predicted": [
+      [
+        "R6",
+        "R8"
+      ],
+      [
+        "R9",
+        "R10"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ],
+      [
+        "R2",
+        "R6",
+        "R7"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-doc",
+    "case": "vehicle",
+    "predicted": [
+      [
+        "R2",
+        "R6",
+        "R7"
+      ],
+      [
+        "R6",
+        "R8"
+      ],
+      [
+        "R9",
+        "R10"
+      ],
+      [
+        "R2",
+        "R4"
+      ],
+      [
+        "R1",
+        "R2",
+        "R3"
+      ]
+    ],
+    "extra": {}
+  },
+  {
+    "system": "llm-pair",
+    "case": "vehicle",
+    "predicted": [
+      [
+        "R6",
+        "R8"
+      ],
+      [
+        "R9",
+        "R10"
+      ],
+      [
+        "R2",
+        "R6"
+      ],
+      [
+        "R2",
+        "R4"
+      ],
+      [
+        "R1",
+        "R2"
+      ]
+    ],
+    "extra": {}
+  }
+]
