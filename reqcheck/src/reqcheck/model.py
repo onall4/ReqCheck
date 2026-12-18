@@ -72,7 +72,7 @@ class Sub(_Node):
 
 class MulConst(_Node):
     op: Literal["*"] = "*"
-    coef: Union[int, float]
+    coef: Union[int, float] # coefficient
     arg: Expr
 
 
@@ -134,10 +134,10 @@ class Variable(_Node):
     name: str = Field(description="规范变量名，如 speed")
     kind: Literal["input", "output"] = Field(description="环境输入 / 系统输出")
     type: Literal["bool", "int", "real", "enum"]
-    unit: Optional[str] = None
+    unit: Optional[str] = None # 单位
     range: Optional[tuple[float, float]] = Field(default=None, description="数值变量的取值范围 [lo, hi]")
     enum_values: Optional[list[str]] = None
-    synonyms: list[str] = Field(default_factory=list, description="文档中出现的叫法，第一个用于展示")
+    synonyms: list[str] = Field(default_factory=list, description="文档中出现的叫法，第一个用于展示") # 同义词
     source: Literal["document", "inferred"] = "document"
 
     @property
@@ -153,7 +153,7 @@ class Assumption(_Node):
     expr: Optional[Expr] = Field(default=None, description="无法形式化时为 null，并在 issues 中说明原因")
     text: str = Field(description="原文或推测依据")
     source: Literal["document", "inferred"] = "document"
-    confirmed: bool = False
+    confirmed: bool = False # 对于推测的假设，是否人为确认过
     issues: list[str] = Field(default_factory=list)
 
     @property
