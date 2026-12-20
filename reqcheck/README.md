@@ -21,9 +21,9 @@
 - **`queue`（默认）待回答队列**：未缓存的请求写入 `.cache/llm/pending/`，命令以退出码 3 结束；由外部作答者
   （开发阶段是一个 Claude Code 子会话）用 `queue` 命令逐条读取、作答、写回，然后重新运行同一命令进入下一阶段。
   同一阶段的请求（如所有需求的形式化）会一次性收集，`car.md` 共 4 轮：术语 → 形式化 → 测试用例 → 修改方案。
-- **`deepseek`**：调用 DeepSeek 的 Chat Completions 接口（默认模型 `deepseek-chat`，可用 `--model` 指定），
+- **`deepseek`**：调用 DeepSeek 的 Chat Completions 接口（默认模型 `deepseek-flash`，可用 `--model` 指定），
   需要环境变量 `DEEPSEEK_API_KEY`。带 schema 的请求启用 JSON 模式；多次采样时第 1 次 temperature 为 0，之后为 1.0，
-  使等价性检查有意义。该客户端已用模拟接口测试（`tests/test_llm.py`），尚未用真实密钥验证。
+  使等价性检查有意义。默认关闭思考模式。已用真实接口完成三轮评估，单元测试使用模拟接口（`tests/test_llm.py`）。
 - **`claude-api`**：直接调用 Claude（`claude-opus-5-5`，adaptive thinking，effort 默认 `high`，启用服务端 refusal fallback），
   需要 `ANTHROPIC_API_KEY`。
 
@@ -65,7 +65,7 @@ python -m venv .venv
 # 人工核对、修改 out/spec.json 后重新检测
 .venv/Scripts/python -m reqcheck check out/spec.json
 .venv/Scripts/python -m reqcheck check examples/car.json --method quantifier
-.venv/Scripts/python -m reqcheck check examples/car_extended.json --enumerate   # 另外穷举最小冲突子集
+.venv/Scripts/python -m reqcheck check examples/car_extended.json --enumerate 5  # 默认另外穷举不超过 4 条的最小冲突子集；可改上限，0 为关闭
 
 # 评估：校验数据集真值；运行各系统并输出 out/eval/report.md
 .venv/Scripts/python -m reqcheck eval validate
@@ -105,6 +105,11 @@ LLM 的每次请求和响应都按内容哈希缓存在 `.cache/llm/`（含完�
 | `src/reqcheck/evaluation.py` | 评估：数据集、被评估的系统、对照组、指标与报告 | 第 5 节 |
 | `examples/` | 车载提醒系统示例（原始文档与需求模型） | 第 1 节 |
 | `datasets/v1/` | 构造数据集：文档、标准需求模型、真值（`build_gold.py` 生成） | 5.2 |
+| `datasets/v2/` | 长推理链数据集，含需要串联 3–4 个条目的冲突 | 5.2 |
+| `datasets/pure/` | PURE 真实文档节选 | 5.2 |
+| `datasets/rule_only/` | “限制 / 能力”句式的翻译验证集 | — |
+| `datasets/fret/` | 外部的 NASA 状态机需求 | — |
+| `experiments/` | 实验脚本；部分脚本依赖前面步骤生成的 `.cache/` 和 `results/` | 第 5 节 |
 
 ## 示例说明
 
