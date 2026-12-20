@@ -7,6 +7,10 @@
   python -m reqcheck schema                                 # 导出需求模型的 JSON Schema
 """
 
+# 文件名 __main__.py 的作用：执行 `python -m reqcheck ...` 时运行的就是这个文件（最后一行调用 main()）。
+# 命令行用标准库 argparse 解析：每个子命令（analyze、check……）对应一个 sub.add_parser。
+# 阅读顺序建议从 _main() 开始：先看参数定义，再看各子命令的分支。
+
 from __future__ import annotations
 
 import argparse
@@ -22,13 +26,17 @@ from .solve import Checker, Status
 
 
 def _load(path: str) -> Spec:
+    # 读取 spec.json 并按元模型校验（格式不对会直接报错）
     return Spec.model_validate_json(Path(path).read_text(encoding="utf-8"))
 
 
-DEFAULT_MODELS = {"claude-api": "claude-opus-5-5", "deepseek": "deepseek-chat"}
+# 各 LLM 来源的默认模型
+DEFAULT_MODELS = {"claude-api": "claude-opus-5-5", "deepseek": "deepseek-flash"}
 
 
 def _client(args):
+    # 按 --llm 参数构造 LLM 客户端。直接调用 API 的客户端默认再包一层磁盘缓存；
+    # 队列模式自带缓存（答案就存在缓存目录里），不需要再包
     from .llm import AnthropicClient, CachedClient, DeepSeekClient, QueueClient
 
     if args.llm == "queue":
@@ -41,6 +49,8 @@ def _client(args):
     return inner if args.no_cache else CachedClient(inner, args.cache_dir)
 
 
+# 退出码 3 表示“有请求等待外部作答”，与 0（成功）、1（校验失败）、2（LLM 调用失败）区分开，
+# 便于脚本判断是否需要作答后重跑
 PENDING_EXIT = 3
 
 
@@ -51,11 +61,12 @@ def _report_pending(ex, cache_dir: str) -> int:
 
 
 def _add_llm_args(p: argparse.ArgumentParser) -> None:
+    # 几个子命令共用的 LLM 相关参数
     p.add_argument("--llm", choices=["queue", "deepseek", "claude-api"], default="queue",
                    help="queue：请求写入待回答队列，由外部（如 Claude Code 子会话）作答；"
                         "deepseek：调用 DeepSeek API（需要 DEEPSEEK_API_KEY）；claude-api：调用 Claude API")
     p.add_argument("--model", default=None,
-                   help="模型名，默认 deepseek 为 deepseek-chat，claude-api 为 claude-opus-5-5")
+                   help="模型名，默认 deepseek 为 deepseek-flash，claude-api 为 claude-opus-5-5")
     p.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"],
                    help="仅 claude-api 使用")
     p.add_argument("--cache-dir", default=".cache/llm", help="LLM 请求与响应的缓存目录")
@@ -63,6 +74,7 @@ def _add_llm_args(p: argparse.ArgumentParser) -> None:
 
 
 def _print_suggestions(spec: Spec, report, client, method: str) -> None:
+    # --suggest：对每个最小冲突子集请 LLM 给出解释和方案，再逐个方案用求解器验证并打印结果
     from .explain import explain_conflict, verify_fix
     from .llm import LLMError, PendingLLM
 
@@ -86,7 +98,32 @@ def _print_suggestions(spec: Spec, report, client, method: str) -> None:
                 print(f"    验证：{v.summary()}")
 
 
+def _print_enumeration(spec: Spec, report, size: int) -> None:
+    # 另外穷举小规模冲突子集，并标出场景搜索没有报告的那些（继续搜索可能漏报）
+    from .groundtruth import EnumerationUndetermined, minimal_conflicts
+    from .solve import Status
+
+    if not size or report.background.status != Status.CONSISTENT:
+        return
+    try:
+        found = minimal_conflicts(spec, size)
+    except EnumerationUndetermined as ex:
+        print(f"\n穷举未能判定：{ex}（不能视为无冲突）")
+        return
+    reported = {frozenset(cs.ids) for c in report.conflicts for cs in c.sets}
+    order = [x.id for x in [*spec.requirements, *spec.assumptions]]
+    print(f"\n穷举不超过 {size} 个条目的最小冲突子集：共 {len(found)} 个")
+    for f in found:
+        mark = "" if f in reported else "（场景搜索未报告）"
+        print(f"  - {', '.join(sorted(f, key=order.index))}{mark}")
+
+
 def _queue(args, p) -> int:
+    # queue 子命令：外部作答者用它查看和回答待回答队列中的请求
+    #   list          列出请求；show KEY 查看某个请求的完整提示词
+    #   answer KEY F  用文件 F 的内容回答一个请求
+    #   dump          按系统提示分组导出全部请求，便于批量作答
+    #   answer-batch  从 JSONL 文件批量写回答案
     from .llm import QueueClient
 
     q = QueueClient(args.cache_dir)
@@ -149,6 +186,7 @@ def _queue(args, p) -> int:
 
 
 def _eval(args) -> int:
+    # eval 子命令：validate 用穷举检查数据集的标注真值是否正确；run 运行各被评估系统并输出报告
     from .evaluation import load_dataset, render_markdown, run, save_results, validate_case
 
     cases = load_dataset(args.dataset)
@@ -163,6 +201,7 @@ def _eval(args) -> int:
                   + (f"；冲突但未标注 {[sorted(e) for e in extra]}" if extra else ""))
         return 0 if ok else 1
     systems = [s for s in args.systems.split(",") if s]
+    # solver-on-gold 直接在人工标注的标准需求模型上求解，不需要 LLM
     needs_llm = any(s != "solver-on-gold" for s in systems)
     client = _client(args) if needs_llm else None
     results, pending = run(cases, systems, client, samples=args.samples,
@@ -188,9 +227,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main(argv: list[str] | None = None) -> int:
+    # Windows 终端默认编码可能不是 UTF-8，打印中文会出错，所以统一改为 UTF-8
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
+    # ---- 定义命令行参数
     p = argparse.ArgumentParser(prog="reqcheck")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -200,6 +241,7 @@ def _main(argv: list[str] | None = None) -> int:
     pa.add_argument("--samples", type=int, default=3, help="每条需求的翻译采样次数（用于等价性检查）")
     pa.add_argument("--no-tests", action="store_true", help="不生成独立测试用例")
     pa.add_argument("--no-term-review", action="store_true", help="跳过术语复核")
+    pa.add_argument("--no-term-repair", action="store_true", help="形式化暴露术语表缺陷时不修补")
     pa.add_argument("--confirm-inferred", action="store_true", help="确认全部推测假设（默认不使用）")
     pa.add_argument("--suggest", action="store_true", help="为每个冲突生成并验证修改方案")
     pa.add_argument("--method", choices=["cegis", "quantifier"], default="cegis")
@@ -210,8 +252,8 @@ def _main(argv: list[str] | None = None) -> int:
     pc.add_argument("--method", choices=["cegis", "quantifier"], default="cegis")
     pc.add_argument("--timeout", type=int, default=10_000, help="单次求解超时（毫秒）")
     pc.add_argument("--suggest", action="store_true", help="为每个冲突生成并验证修改方案（需要 LLM）")
-    pc.add_argument("--enumerate", type=int, nargs="?", const=4, default=0, metavar="N",
-                    help="另外穷举不超过 N 个条目（默认 4）的全部最小冲突子集，弥补继续搜索可能的遗漏")
+    pc.add_argument("--enumerate", type=int, nargs="?", const=4, default=4, metavar="N",
+                    help="另外穷举不超过 N 个条目（默认 4，0 为关闭）的全部最小冲突子集，弥补场景搜索的遗漏")
     _add_llm_args(pc)
 
     pl = sub.add_parser("lint", help="静态校验并输出模板复述")
@@ -237,6 +279,7 @@ def _main(argv: list[str] | None = None) -> int:
     _add_llm_args(pe)
     args = p.parse_args(argv)
 
+    # ---- 按子命令分派
     if args.cmd == "queue":
         return _queue(args, p)
     if args.cmd == "eval":
@@ -246,6 +289,7 @@ def _main(argv: list[str] | None = None) -> int:
         print(json.dumps(Spec.model_json_schema(), ensure_ascii=False, indent=2))
         return 0
 
+    # analyze：从自然语言文档出发，跑完 M1–M4，保存需求模型，打印核对信息，再直接做冲突检测
     if args.cmd == "analyze":
         from .llm import LLMError, PendingLLM
         from .pipeline import analyze
@@ -254,6 +298,7 @@ def _main(argv: list[str] | None = None) -> int:
             client = _client(args)
             a = analyze(Path(args.doc).read_text(encoding="utf-8"), client, samples=args.samples,
                         tests=not args.no_tests, term_review=not args.no_term_review,
+                        term_repair=not args.no_term_repair,
                         progress=lambda m: print(f"[{m}]", file=sys.stderr))
         except PendingLLM as ex:
             return _report_pending(ex, args.cache_dir)
@@ -261,6 +306,7 @@ def _main(argv: list[str] | None = None) -> int:
             print(f"分析失败：{ex}", file=sys.stderr)
             return 2
         spec = a.spec
+        # 推测假设默认不参与求解；--confirm-inferred 表示用户一次性确认全部推测假设
         if args.confirm_inferred:
             spec = spec.model_copy(update={"assumptions": [
                 x.model_copy(update={"confirmed": True}) for x in spec.assumptions]})
@@ -289,10 +335,12 @@ def _main(argv: list[str] | None = None) -> int:
         print("\n== 冲突检测 ==")
         report = Checker(spec).run(method=args.method)
         print(render_report(report, spec))
+        _print_enumeration(spec, report, 4)
         if args.suggest and report.conflicts:
             _print_suggestions(spec, report, client, args.method)
         return 0
 
+    # 以下是 lint 与 check：输入已经是需求模型（spec.json），不需要 LLM。先做静态校验，不通过就不往下走
     spec = _load(args.spec)
     issues = check_spec(spec)
     if issues:
@@ -310,18 +358,10 @@ def _main(argv: list[str] | None = None) -> int:
                 print(f"     边界：{b}")
         return 0
 
+    # check：冲突检测
     report = Checker(spec, timeout_ms=args.timeout).run(method=args.method)
     print(render_report(report, spec))
-    if args.enumerate and report.background.status == Status.CONSISTENT:
-        from .groundtruth import minimal_conflicts
-
-        found = minimal_conflicts(spec, args.enumerate)
-        reported = {frozenset(cs.ids) for c in report.conflicts for cs in c.sets}
-        print(f"\n穷举不超过 {args.enumerate} 个条目的最小冲突子集：共 {len(found)} 个")
-        for f in found:
-            ids = sorted(f, key=lambda i: [r.id for r in spec.requirements + spec.assumptions].index(i))
-            mark = "" if f in reported else "（场景搜索未报告）"
-            print(f"  - {', '.join(ids)}{mark}")
+    _print_enumeration(spec, report, args.enumerate)
     if args.suggest and report.conflicts and report.background.status == Status.CONSISTENT:
         _print_suggestions(spec, report, _client(args), args.method)
     return 0

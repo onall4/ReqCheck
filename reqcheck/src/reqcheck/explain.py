@@ -4,6 +4,9 @@ LLM 生成方案后，每个方案都会回到求解器重新验证：原冲突�
 已确认的背景约束和支持的表达范围内是否还有其他冲突。结果连同检查范围一起展示，由用户决定是否采用。
 """
 
+# 流程：explain_conflict（LLM 给出解释和 1–3 个方案）→ 对每个方案调用 verify_fix（求解器重新验证）。
+# FixDraft、Explanation 会导出为 JSON Schema 发给 LLM，所以只用 # 注释，不加文档字符串。
+
 from __future__ import annotations
 
 import json
@@ -27,20 +30,25 @@ class _M(BaseModel):
 
 
 class FixDraft(_M):
-    description: str
+    # 一个候选修改方案，例如“R2 增加例外：超速报警除外”：
+    #   kind="modify_requirement"，target_id="R2"，new_text=修改后的原文，
+    #   requirement=修改后的形式化（与 M3 形式化的格式相同）
+    description: str  # 给用户看的方案说明
     kind: Literal["modify_requirement", "remove_requirement", "modify_assumption"]
-    target_id: str
-    new_text: Optional[str] = None
-    requirement: Optional[RequirementDraft] = None
-    assumption: Optional[AssumptionDraft] = None
+    target_id: str  # 要修改或删除的需求 / 假设编号
+    new_text: Optional[str] = None  # 修改后的原文；不填则沿用旧原文
+    requirement: Optional[RequirementDraft] = None  # kind 为 modify_requirement 时必填
+    assumption: Optional[AssumptionDraft] = None  # kind 为 modify_assumption 时必填
 
 
 class Explanation(_M):
+    # LLM 对一个冲突的输出：一段解释 + 1–3 个候选方案
     explanation: str
     fixes: list[FixDraft] = Field(min_length=1, max_length=3)
 
 
 def apply_fix(spec: Spec, fix: FixDraft) -> Spec:
+    # 把方案应用到需求模型上，返回一份新的 Spec（不修改原 Spec，方便逐个方案独立验证）
     reqs, asms = list(spec.requirements), list(spec.assumptions)
     if fix.kind == "remove_requirement":
         reqs = [r for r in reqs if r.id != fix.target_id]
@@ -60,6 +68,8 @@ def apply_fix(spec: Spec, fix: FixDraft) -> Spec:
 
 
 def _fix_issues(spec: Spec, fix: FixDraft) -> list[str]:
+    # 方案本身是否合法：目标存在、种类与目标匹配、改完后能通过静态校验。
+    # 返回的问题会反馈给 LLM 重新生成（作为 ask_json 的 validate）
     try:
         target = spec.item(fix.target_id)
     except KeyError:
@@ -75,6 +85,8 @@ def _fix_issues(spec: Spec, fix: FixDraft) -> list[str]:
 
 
 def explain_conflict(client: LLMClient, spec: Spec, scene: Scene, cs: ConflictSet) -> Explanation:
+    # 把求解器的结论（场景、最小冲突子集、区域）整理成提示词交给 LLM。
+    # LLM 只负责“解释”和“提方案”，是否真的冲突已由求解器确定
     lines = []
     for id_ in cs.ids:
         it = spec.item(id_)
@@ -100,6 +112,7 @@ def explain_conflict(client: LLMClient, spec: Spec, scene: Scene, cs: ConflictSe
 
 @dataclass
 class FixVerification:
+    # 一个方案的验证结果
     resolves_scene: Optional[bool]  # None 表示未能判定
     status: Status  # 修改后重新检测的结论
     remaining_conflicts: int
@@ -107,7 +120,8 @@ class FixVerification:
     detail: str = ""
 
     def summary(self) -> str:
-        scene = {True: "原冲突场景已消除", False: "原冲突场景仍然冲突", None: "原冲突场景未能判定"}[self.resolves_scene]
+        # 一句话总结，如“原冲突场景已消除；检查范围内未发现其他冲突。检查范围：……”
+        scene ={True: "原冲突场景已消除", False: "原冲突场景仍然冲突", None: "原冲突场景未能判定"}[self.resolves_scene]
         if self.status == Status.NO_CONFLICT and self.remaining_conflicts == 0:
             rest = "检查范围内未发现其他冲突"
         elif self.status == Status.UNKNOWN:
@@ -120,15 +134,20 @@ class FixVerification:
 
 
 def verify_fix(spec: Spec, fix: FixDraft, scene: Scene, method: str = "cegis") -> FixVerification:
+    # 验证一个方案，分两部分：
     new = apply_fix(spec, fix)
     ch = Checker(new)
     try:
+        # 1. 原冲突场景是否消除：固定原场景，修改后的需求 + 背景能否同时满足
         s = ch._solver()
         s.add(*scene.fix(ch.c.x), ch.c.background(ch.c.y), ch.c.requirements(ch.c.y))
         resolves: Optional[bool] = ch._check(s) == z3.sat
     except Undetermined:
         resolves = None
+    # 2. 有没有引入或残留其他冲突：对修改后的模型完整重跑一遍检测
     report = ch.run(method, max_conflicts=5)
+    # 检查范围：明确告诉用户哪些条目没有参与验证（待澄清的需求、未确认的假设），
+    # 不能笼统地说“修改后没有冲突”（选题报告修改建议第 5 条）
     skipped = [r.id for r in new.requirements if r.status != "formalized"]
     skipped += [a.id for a in new.assumptions if not a.usable]
     scope = (f"检查范围：{len(new.formalized())} 条已形式化需求、{len(ch.c.background_items())} 条已确认背景约束"

@@ -170,7 +170,8 @@ def test_queue_rounds_match_direct_run(tmp_path, analysis):
     assert rounds[1] == ["glossary-review"]
     assert "formalize:R1" in rounds[2] and "assumption:R3" in rounds[2]  # 同一阶段的请求一起提交
     assert rounds[3] == ["formalize:R2"]  # R2 第一次输出未通过静态校验，带反馈重试
-    assert rounds[4] == ["tests:R1", "tests:R2"]
+    assert rounds[4] == ["glossary-repair"]  # R4 待澄清，询问是否由术语表缺陷造成
+    assert rounds[5] == ["tests:R1", "tests:R2"]
     assert result.spec == analysis.spec
     assert q.pending() == []
 
@@ -220,3 +221,71 @@ def test_glossary_review_merges_split_terms():
     names = [v.name for v in merged.variables]
     assert "audio_light_cue" not in names
     assert next(v for v in merged.variables if v.name == "sound_light").synonyms == ["声光提示", "声光信号"]
+
+
+def test_glossary_repair():
+    """术语表缺陷（把输出当成输入、缺少变量）在形式化时暴露后，修补一次并重新形式化；改坏了则沿用原表。"""
+    import json
+
+    from fake_llm import C, V
+    from reqcheck.llm import FakeClient
+    from reqcheck.pipeline import analyze
+
+    def run(repair):
+        def handler(tag, system, user, sample):
+            fixed = '"name": "door_open",\n  "kind": "output"' in system
+            if tag == "terms":
+                return json.dumps({"variables": [
+                    {"name": "overload", "kind": "input", "type": "bool", "synonyms": ["超载"]},
+                    {"name": "door_open", "kind": "input", "type": "bool", "synonyms": ["门打开"]},
+                    {"name": "running", "kind": "output", "type": "bool", "synonyms": ["运行"]}],
+                    "items": [{"id": "R1", "kind": "requirement"}, {"id": "R2", "kind": "requirement"}]})
+            if tag == "glossary-review":
+                return json.dumps({"merges": []})
+            if tag == "glossary-repair":
+                assert "R2 待澄清" in user and "R1 待澄清" not in user
+                return json.dumps(repair)
+            if tag == "formalize:R1":
+                return json.dumps({"pattern": "conditional", "condition": V("door_open"), "modality": "shall_not",
+                                   "response": V("running")})
+            if tag == "formalize:R2" and fixed:
+                return json.dumps({"pattern": "conditional", "condition": V("overload"), "modality": "shall",
+                                   "response": V("door_open")})
+            return json.dumps({"pattern": "universal", "modality": "shall", "status": "needs_clarification",
+                               "issues": ["门是输入变量，无法约束"]})
+        return analyze("- R1：门打开时不得运行。\n- R2：超载时门必须保持打开。\n", FakeClient(handler), samples=1, tests=False)
+
+    a = run({"set_kind": [{"name": "door_open", "kind": "output"}], "add": [], "reason": "R2 要求系统控制门"})
+    assert [r.id for r in a.spec.formalized()] == ["R1", "R2"]
+    assert a.spec.item("R1").condition is None  # 门成为输出后，R1 自动改写为输出之间的约束
+    assert any("door_open 改为 output" in n for n in a.notes)
+    same = run({"set_kind": [], "add": []})
+    assert same.spec.var_map()["door_open"].kind == "input" and not same.notes
+    worse = run({"set_kind": [{"name": "running", "kind": "input"}], "add": []})
+    assert worse.spec.var_map()["running"].kind == "output" and "未采用" in worse.notes[0]
+
+
+def test_linked_pairs():
+    """把一个变量拆成两个、又没有已确认的联系时，原来相连的条目会断开；_linked_pairs 能看出来。"""
+    from reqcheck.model import Assumption, Requirement, implies, var
+    from reqcheck.pipeline import _linked_pairs
+
+    def req(i, name):
+        return Requirement(id=i, text="", pattern="universal", modality="shall", response=var(name))
+
+    pair = {frozenset({"R1", "R2"})}
+    link = Assumption(id="H1", scope="output", text="", source="inferred", expr=implies(var("buzzer"), var("sound")))
+    assert _linked_pairs(([req("R1", "sound"), req("R2", "sound")], [])) == pair
+    split = [req("R1", "buzzer"), req("R2", "sound")]
+    assert _linked_pairs((split, [link])) == set()  # 推测假设未确认，不算联系
+    assert pair <= _linked_pairs((split, [link.model_copy(update={"confirmed": True})]))
+
+
+def test_numeric_output_repair_dropped():
+    from reqcheck.extract import KindChange, TermModel, TermRepair, supported_repair
+    from reqcheck.model import Variable
+
+    terms = TermModel(items=[], variables=[Variable(name="speed", kind="input", type="real"),
+                                           Variable(name="door", kind="input", type="bool")])
+    rep = supported_repair(terms, TermRepair(set_kind=[KindChange(name="speed", kind="output"), KindChange(name="door", kind="output")]))
+    assert [c.name for c in rep.set_kind] == ["door"]

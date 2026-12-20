@@ -1,5 +1,10 @@
 """ReqCheck 的 Streamlit 界面。运行：streamlit run src/reqcheck/app.py"""
 
+# Streamlit 的运行方式与普通程序不同：用户每点一次按钮、改一次输入，整个脚本都会从头到尾重新执行一遍。
+# 所以需要跨越重新执行保留的数据（当前的需求模型、检测结果等）都存放在 st.session_state 中。
+# 页面从上到下分为：侧栏（输入）→ 1 术语模型 → 2 领域假设 → 3 需求核对 → 4 冲突检测。
+# st.stop() 表示“到此为止，下面的内容本次不显示”，常用于缺少前置条件时。
+
 from __future__ import annotations
 
 import json
@@ -11,12 +16,15 @@ import streamlit as st
 from reqcheck.check import check_spec
 from reqcheck.model import Assumption, Requirement, Spec
 from reqcheck.render import boundary_notes, paraphrase
+from reqcheck.report import isolated_requirements
 from reqcheck.solve import Checker, Status
 
+# examples 目录：本文件在 src/reqcheck/ 下，往上两级是项目根目录
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
 st.set_page_config(page_title="ReqCheck", layout="wide")
-ss = st.session_state
+ss = st.session_state  # 简写；ss.spec 等价于 st.session_state["spec"]
+# setdefault：只在第一次运行时设置初值，之后重新执行不会覆盖
 ss.setdefault("spec", None)
 ss.setdefault("analysis", None)
 ss.setdefault("report", None)
@@ -24,6 +32,7 @@ ss.setdefault("suggestions", {})
 
 
 def set_spec(spec: Spec, analysis=None) -> None:
+    # 换了一份需求模型：旧的检测结果和修改建议都已失效，一并清空
     ss.spec, ss.analysis, ss.report, ss.suggestions = spec, analysis, None, {}
 
 
@@ -31,18 +40,20 @@ CACHE_DIR = str(Path(__file__).resolve().parents[2] / ".cache" / "llm")
 
 
 def get_client():
+    # 按侧栏选择的 LLM 来源构造客户端（与 __main__._client 对应）
     from reqcheck.llm import AnthropicClient, CachedClient, DeepSeekClient, QueueClient
 
     source = ss.get("llm", "待回答队列")
     if source == "待回答队列":
         return QueueClient(CACHE_DIR)
     if source == "DeepSeek API":
-        return CachedClient(DeepSeekClient(model=ss.get("ds_model", "deepseek-chat")), CACHE_DIR)
+        return CachedClient(DeepSeekClient(model=ss.get("ds_model", "deepseek-flash")), CACHE_DIR)
     return CachedClient(AnthropicClient(model=ss.get("model", "claude-opus-5-5"), effort=ss.get("effort", "high")),
                         CACHE_DIR)
 
 
 def pending_message(ex) -> str:
+    # 队列模式下有请求等待作答时显示的提示
     return (f"有 {len(set(ex.keys))} 个 LLM 请求进入待回答队列（{CACHE_DIR}/pending/），"
             "请由子会话作答（python -m reqcheck queue list），然后再点一次按钮。")
 
@@ -68,7 +79,7 @@ with st.sidebar:
             st.text_input("模型", "claude-opus-5-5", key="model")
             st.selectbox("effort", ["low", "medium", "high", "xhigh", "max"], index=2, key="effort")
         elif ss.llm == "DeepSeek API":
-            st.text_input("模型", "deepseek-chat", key="ds_model")
+            st.text_input("模型", "deepseek-flash", key="ds_model")
         samples = st.number_input("每条需求的翻译采样次数", 1, 5, 3)
         doc = st.text_area("需求文档", (EXAMPLES / "car.md").read_text(encoding="utf-8"), height=300)
         if st.button("开始分析", type="primary"):
@@ -85,6 +96,7 @@ with st.sidebar:
                 except (LLMError, ValueError) as ex:
                     status.update(label=f"分析失败：{ex}", state="error")
 
+# ---------------------------------------------------------------- 主区域
 spec: Spec | None = ss.spec
 if spec is not None and type(spec) is not Spec:
     # Streamlit 热重载模块后，session 里是旧类的实例：用当前的类重新构造，并清掉依赖旧对象的检测结果
@@ -102,6 +114,7 @@ if ss.analysis is not None and ss.analysis.notes:
 # ---------------------------------------------------------------- 1. 术语模型
 st.header("1 术语模型")
 def _domain(v) -> str:
+    # 表格中“范围 / 取值”一列：枚举列出取值，数值显示 [下界, 上界]（整数边界去掉 .0）
     if v.enum_values:
         return " / ".join(v.enum_values)
     if v.range:
@@ -118,6 +131,7 @@ st.dataframe(pd.DataFrame([{
 
 # ---------------------------------------------------------------- 2. 领域假设
 st.header("2 领域假设")
+# 推测假设旁边有“确认”勾选框；勾选状态变化后更新需求模型，并清空旧的检测结果
 new_asms: list[Assumption] = []
 for a in spec.assumptions:
     cols = st.columns([1, 6])
@@ -135,6 +149,7 @@ if new_asms != spec.assumptions:
 
 # ---------------------------------------------------------------- 3. 需求核对
 st.header("3 需求核对")
+# 每条需求一个折叠面板：复述、边界、核对结果（有问题时自动展开），以及可直接编辑的需求模型 JSON
 checks = ss.analysis.checks if ss.analysis is not None else {}
 for r in spec.requirements:
     chk = checks.get(r.id)
@@ -160,6 +175,7 @@ for r in spec.requirements:
                 } for t in chk.tests]), hide_index=True, use_container_width=True, key=f"tests_{r.id}")
         edited = st.text_area("需求模型（可直接修改）", r.model_dump_json(indent=2, exclude_none=True),
                               key=f"edit_{r.id}", height=200)
+        # 保存前先解析和静态校验，不合格就报错、不保存
         if st.button("保存修改", key=f"save_{r.id}"):
             try:
                 new = Requirement.model_validate_json(edited)
@@ -170,7 +186,7 @@ for r in spec.requirements:
                     st.error("；".join(problems))
                 else:
                     ss.spec, ss.report, ss.suggestions = trial, None, {}
-                    st.rerun()
+                    st.rerun()  # 立即重新执行脚本，让页面显示修改后的模型
             except ValueError as ex:
                 st.error(f"格式错误：{ex}")
 
@@ -179,12 +195,14 @@ st.download_button("下载 spec.json", spec.model_dump_json(indent=2, exclude_no
 
 # ---------------------------------------------------------------- 4. 冲突检测
 st.header("4 冲突检测")
+# 静态校验不通过时不允许检测
 issues = check_spec(spec)
 if issues:
     st.error("静态校验未通过：\n\n" + "\n".join(f"- {i}" for i in issues))
     st.stop()
 method = st.radio("场景搜索方法", ["cegis", "quantifier"], horizontal=True, key="method")
 enumerate_ = st.checkbox("同时穷举最小冲突子集（不超过 4 个条目，弥补继续搜索可能的遗漏）", value=True, key="enumerate")
+# 检测结果存入 session_state：之后点其他按钮（如生成修改建议）重新执行脚本时，不必重新求解
 if st.button("检测冲突", type="primary", key="run_check"):
     ss.report, ss.suggestions = Checker(spec).run(method=method), {}
     ss.enumerated = None
@@ -208,6 +226,7 @@ if bg.status != Status.CONSISTENT:
     st.stop()
 st.success("背景一致性：通过")
 
+# 逐个展示冲突：场景、各最小冲突子集（原文红色高亮）、区域、依赖的假设，以及生成和采用修改方案的按钮
 vm = spec.var_map()
 for n, c in enumerate(report.conflicts, 1):
     st.subheader(f"冲突 {n}")
@@ -229,7 +248,7 @@ for n, c in enumerate(report.conflicts, 1):
             box.info(f"该冲突依赖领域假设 {'、'.join(asm)}，请结合领域知识核对 {'、'.join(asm)} 及相关需求；"
                      "工具提供候选修改方案，不自动判定错误责任。")
 
-        key = f"{n}-{k}"
+        key = f"{n}-{k}"  # 第 n 个冲突的第 k 个子集；用作按钮和建议缓存的键
         if box.button("生成修改建议（需要 LLM）", key=f"suggest_{key}"):
             from reqcheck.explain import explain_conflict, verify_fix
             from reqcheck.llm import LLMError, PendingLLM
@@ -248,10 +267,12 @@ for n, c in enumerate(report.conflicts, 1):
             for j, (fix, v) in enumerate(zip(ex.fixes, verifs), 1):
                 box.markdown(f"**方案 {j}**：{fix.description}" + (f"  \n修改后原文：{fix.new_text}" if fix.new_text else ""))
                 (box.success if v.resolves_scene and v.remaining_conflicts == 0 else box.warning)(v.summary())
+                # 采用方案：把修改应用到需求模型，清空旧结果，用户再点“检测冲突”即可重新检测
                 if box.button("采用此方案", key=f"apply_{key}_{j}"):
                     ss.spec, ss.report, ss.suggestions = apply_fix(spec, fix), None, {}
                     st.rerun()
 
+# 搜索结论与提示（与 report.py 的文本报告一致）
 final = report.final
 if final is not None and final.status == Status.NO_CONFLICT:
     st.write("搜索结束：" + ("在已排除的冲突区域之外未发现其他冲突（不保证已找出全部冲突）。" if report.conflicts
@@ -261,6 +282,7 @@ elif final is not None and final.status == Status.UNKNOWN:
 for note in report.notes:
     st.write(note)
 
+# 穷举结果：重点列出场景搜索没有报告的冲突子集
 enumerated = ss.get("enumerated")
 if isinstance(enumerated, str):
     st.warning(f"穷举未能判定：{enumerated}（不能视为无冲突）")
@@ -278,3 +300,7 @@ elif enumerated is not None:
 skipped = [r for r in spec.requirements if r.status != "formalized"] + [a for a in spec.assumptions if not a.usable]
 if skipped:
     st.caption("未参与检测：" + "、".join(x.id for x in skipped))
+isolated = isolated_requirements(spec)
+if isolated:
+    st.info("以下需求约束的输出没有被其他条目提到，不可能检测出与它们有关的冲突；如果它们与其他输出有关，请补充领域假设：\n\n" + "\n".join(
+        f"- **{r.id}** {r.text}" + (f"（可能相关、但未参与检测的假设：{'、'.join(a.id for a in rel)}）" if rel else "") for r, rel in isolated))
