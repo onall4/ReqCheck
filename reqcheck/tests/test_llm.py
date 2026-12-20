@@ -28,15 +28,16 @@ def test_request_shape_and_sampling_temperature():
     c.complete(system="S", user="U", schema=None, sample=2)
     (path, auth, body0), (_, _, body2) = seen
     assert path == "/chat/completions" and auth == "Bearer test-key"
-    assert body0["model"] == "deepseek-chat"
+    assert body0["model"] == "deepseek-flash"
     assert body0["messages"] == [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
     assert body0["response_format"] == {"type": "json_object"} and body0["temperature"] == 0.0
+    assert body0["thinking"] == {"type": "disabled"}  # 接口默认开启思考模式，必须显式关闭
     assert "response_format" not in body2 and body2["temperature"] == 1.0  # 后续采样使用更高温度
 
 
 @pytest.mark.parametrize("status,needle", [(401, "认证失败"), (402, "余额不足"), (429, "限流"), (500, "500")])
 def test_http_errors(status, needle):
-    c = _client(lambda req: httpx.Response(status, text="err"))
+    c = _client(lambda req: httpx.Response(status, text="err"), retries=0)
     with pytest.raises(LLMError, match=needle):
         c.complete(system="S", user="U")
 
@@ -76,6 +77,8 @@ def _tag_of(system: str, user: str) -> str:
     item = first.split("：", 1)[1] if first.startswith("编号") else ""
     if "复核需求冲突检测工具 ReqCheck 的术语表" in system:
         return "glossary-review"
+    if "修补需求冲突检测工具 ReqCheck 的术语表" in system:
+        return "glossary-repair"
     if "建立术语模型" in system:
         return "terms"
     if "领域假设" in system and "翻译为逻辑表达式" in system:
@@ -83,3 +86,18 @@ def _tag_of(system: str, user: str) -> str:
     if "独立编写测试用例" in system:
         return f"tests:{item}"
     return f"formalize:{item}"
+
+
+def test_retry_and_usage(monkeypatch, tmp_path):
+    """限流后重试成功；用量随记录保存；思考模式使用单独的缓存标识。"""
+    from reqcheck.llm import CachedClient
+
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    replies = [httpx.Response(429, text="busy"),
+               httpx.Response(200, json={"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}],
+                                         "usage": {"completion_tokens": 7}})]
+    c = _client(lambda req: replies.pop(0), thinking=True)
+    assert c.model_id == "deepseek-flash+thinking"
+    assert CachedClient(c, tmp_path).complete(system="S", user="U") == "{}"
+    record = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
+    assert record["usage"]["completion_tokens"] == 7

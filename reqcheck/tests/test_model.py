@@ -91,3 +91,84 @@ def test_render_survives_module_reload(car):
     assert render_bool(stale, car) == "车速(speed) > 120"
     with pytest.raises(ValueError):
         render_bool(NS(op="???"), car)
+
+
+def test_scope_derived_from_variables(car):
+    """只涉及输入的假设被 LLM 标为 mixed 时，改为 env；真正同时涉及两者的保持 mixed。"""
+    from reqcheck.extract import with_actual_scope
+    from reqcheck.model import implies
+
+    a = Assumption(id="A9", scope="mixed", text="x", expr=cmp("<", var("speed"), const(250)))
+    assert with_actual_scope(car.variables, a).scope == "env"
+    b = a.model_copy(update={"expr": implies(cmp(">", var("speed"), const(250)), var("sound_light"))})
+    assert with_actual_scope(car.variables, b).scope == "mixed"
+
+
+def test_shall_not_implication_rejected(car):
+    """“A 时不得 B”写成 shall_not(A → B) 会强制 A 成立，必须退回重写。"""
+    from reqcheck.model import implies, not_
+
+    r = car.requirements[0].model_copy(update={"pattern": "universal", "condition": None, "modality": "shall_not",
+                                               "response": implies(var("overspeed_alarm"), var("sound_light"))})
+    assert any("蕴含式" in str(i) for i in check_spec(car.model_copy(update={"requirements": [r]})))
+    ok = r.model_copy(update={"modality": "shall",
+                              "response": implies(var("overspeed_alarm"), not_(var("sound_light")))})
+    assert not check_spec(car.model_copy(update={"requirements": [ok]}))
+
+
+def _equivalent(spec, a, b):
+    import z3
+    from reqcheck.compile import Compiled
+
+    c = Compiled(spec)
+    s = z3.Solver()
+    s.add(c.requirement(a, c.y) != c.requirement(b, c.y))
+    return s.check() == z3.unsat
+
+
+def test_rewritten_to_allowed_form(car):
+    """条件里写了输出、要求里写了输入时，等价改写为合格形式；合格的和无法改写的保持原样。"""
+    from reqcheck.extract import with_allowed_form
+    from reqcheck.model import Requirement, and_, implies, not_
+
+    def req(cond, modality, resp):
+        return Requirement(id="R9", text="x", pattern="conditional" if cond else "universal", condition=cond,
+                           modality=modality, response=resp)
+
+    fast, alarm, light = cmp(">", var("speed"), const(120)), var("overspeed_alarm"), var("sound_light")
+    for r in (req(alarm, "shall_not", light), req(and_(fast, alarm), "shall", light), req(None, "shall", implies(fast, alarm)),
+              req(None, "shall_not", and_(fast, alarm)), req(alarm, "shall", fast)):
+        new = with_allowed_form(car.variables, r)
+        assert check_spec(car.model_copy(update={"requirements": [r]}))
+        assert not check_spec(car.model_copy(update={"requirements": [new]}))
+        assert _equivalent(car, r, new)
+    ok = car.requirements[0]
+    assert with_allowed_form(car.variables, ok) is ok
+    only_input = req(fast, "shall", var("alert_enabled"))  # 只约束输入，无法改写
+    assert with_allowed_form(car.variables, only_input) is only_input
+    same = req(light, "shall_not", light)  # 前提与结论是同一个输出，多半选错了变量，仍应退回
+    assert with_allowed_form(car.variables, same) is same
+
+
+def test_nary_accepts_lhs_rhs():
+    from reqcheck.model import And
+
+    e = And.model_validate({"op": "and", "lhs": {"op": "var", "name": "a"}, "rhs": {"op": "var", "name": "b"}})
+    assert [x.name for x in e.args] == ["a", "b"]
+
+
+def test_isolated_requirement_reported(car):
+    """约束的输出没有被其他条目提到的需求不可能参与冲突，要提示用户，并列出可能补上联系的假设。"""
+    from reqcheck.model import Requirement, Variable, implies, not_
+    from reqcheck.report import isolated_requirements
+
+    assert isolated_requirements(car) == []
+    ignored = Variable(name="command_ignored", kind="output", type="bool", synonyms=["忽略指令"])
+    r = Requirement(id="R9", text="越过位置后应忽略指令", pattern="universal", modality="shall", response=var("command_ignored"))
+    link = Assumption(id="H9", scope="output", text="忽略指令时不报警", source="inferred",
+                      expr=implies(var("command_ignored"), not_(var("overspeed_alarm"))))
+    spec = car.model_copy(update={"variables": [*car.variables, ignored], "requirements": [*car.requirements, r],
+                                  "assumptions": [*car.assumptions, link]})
+    assert [(q.id, [a.id for a in rel]) for q, rel in isolated_requirements(spec)] == [("R9", ["H9"])]
+    confirmed = spec.model_copy(update={"assumptions": [*car.assumptions, link.model_copy(update={"confirmed": True})]})
+    assert isolated_requirements(confirmed) == []

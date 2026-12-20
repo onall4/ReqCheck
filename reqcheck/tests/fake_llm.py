@@ -75,6 +75,8 @@ def handler(tag: str, system: str, user: str, sample: int) -> str:
         return json.dumps(TERMS, ensure_ascii=False)
     if tag == "glossary-review":
         return json.dumps({"merges": []})
+    if tag == "glossary-repair":
+        return json.dumps({"set_kind": [], "add": [], "reason": ""})
     if tag == "formalize:R1":
         return json.dumps(R1_GE if sample == 2 else R1_OK)
     if tag == "formalize:R2":

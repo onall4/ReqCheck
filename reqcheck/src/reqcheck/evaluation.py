@@ -8,6 +8,14 @@
 冲突以“文档条目编号的集合”表示，预测与真值按集合完全相等匹配。
 """
 
+# 本文件不属于工具本身，而是用来回答“工具效果如何”（选题报告第 5 节的 RQ1–RQ4）。结构：
+#   数据集   load_dataset：读入 datasets/ 下的用例；validate_case：用穷举核对标注是否正确
+#   指标     Score（严格匹配）、LenientScore（宽松匹配）
+#   被评估系统 predict_*：每个函数给出一个系统在一个用例上报告的冲突集合
+#   翻译质量 classification_accuracy、translation_accuracy：把 LLM 的结果与人工标准模型比较
+#   运行     run：对每个用例跑一遍选定的系统；render_markdown / save_results：输出报告
+# 入口是 `reqcheck eval validate | run`（见 __main__._eval）。
+
 from __future__ import annotations
 
 import json
@@ -28,6 +36,8 @@ from .pipeline import Analysis, analyze
 from .solve import Checker, Status
 from .split import split_document
 
+# 一个冲突 = 涉及的条目编号集合，如 frozenset({"R1", "R2", "A1"})。
+# 用 frozenset（不可变集合）是因为它可以放进 set 里、做字典键，且与顺序无关
 Conflict = frozenset  # frozenset[str]
 
 
@@ -36,20 +46,23 @@ Conflict = frozenset  # frozenset[str]
 
 @dataclass
 class Case:
+    # 一个评估用例（数据集中的一个子目录）
     name: str
     doc: str
     gold_spec: Spec
     items: dict[str, str]  # 条目编号 → requirement / assumption / unsupported
-    conflicts: list[Conflict]
-    types: dict[Conflict, list[str]]
-    distractors: list[Conflict]
+    conflicts: list[Conflict]  # 标准答案：全部冲突
+    types: dict[Conflict, list[str]]  # 每个冲突的类型标签，如“边界值”“依赖领域假设”，用于按类型统计召回率
+    distractors: list[Conflict]  # 干扰项：看起来像冲突、实际不冲突的组合（如条件互斥），用于观察误报
     disputed: list[Conflict] = field(default_factory=list)  # 需额外解释的潜在冲突，评分时忽略
 
     def scored(self, predicted: set[Conflict]) -> set[Conflict]:
+        # 计分前去掉有争议的组合：报不报都不算对错
         return {p for p in predicted if p not in self.disputed}
 
 
 def load_dataset(path: str | Path) -> list[Case]:
+    # 数据集目录下每个含 gold.json 的子目录是一个用例
     cases = []
     for d in sorted(p for p in Path(path).iterdir() if (p / "gold.json").exists()):
         gold = json.loads((d / "gold.json").read_text(encoding="utf-8"))
@@ -69,6 +82,7 @@ def load_dataset(path: str | Path) -> list[Case]:
 
 def validate_case(case: Case, max_size: int = 5) -> tuple[list[Conflict], list[Conflict]]:
     """返回（标注了但穷举没有的，穷举有但没标注的）。两者都为空表示真值正确。"""
+    # 在人工编写的标准需求模型上穷举，确认人工标注的冲突列表既没有多标也没有漏标
     found = set(minimal_conflicts(case.gold_spec, max_size))
     gold = set(case.conflicts)
     return sorted(gold - found, key=sorted), sorted(found - gold, key=sorted)
@@ -79,14 +93,17 @@ def validate_case(case: Case, max_size: int = 5) -> tuple[list[Conflict], list[C
 
 @dataclass
 class Score:
-    tp: int
-    fp: int
-    fn: int
+    # 严格匹配的计数：报告的冲突子集与标准答案完全相同才算命中
+    tp: int  # 命中：报告了且正确
+    fp: int  # 误报：报告了但不在标准答案中
+    fn: int  # 漏报：标准答案中有但没报告
 
+    # 精确率：报告的冲突中有多少是对的；没有报告任何冲突时按 1 计
     @property
     def precision(self) -> float:
         return self.tp / (self.tp + self.fp) if self.tp + self.fp else 1.0
 
+    # 召回率：真实冲突中有多少被找到
     @property
     def recall(self) -> float:
         return self.tp / (self.tp + self.fn) if self.tp + self.fn else 1.0
@@ -96,6 +113,7 @@ class Score:
         p, r = self.precision, self.recall
         return 2 * p * r / (p + r) if p + r else 0.0
 
+    # 支持 a + b，用于把各用例的计数加总（合计列）
     def __add__(self, other: "Score") -> "Score":
         return Score(self.tp + other.tp, self.fp + other.fp, self.fn + other.fn)
 
@@ -105,6 +123,7 @@ def score(pred: set[Conflict], gold: set[Conflict]) -> Score:
 
 
 def jaccard(a: Conflict, b: Conflict) -> float:
+    # Jaccard 相似度 = 交集大小 / 并集大小，衡量两个冲突子集的重合程度
     return len(a & b) / len(a | b) if a | b else 1.0
 
 
@@ -145,6 +164,7 @@ def score_lenient(pred: set[Conflict], gold: set[Conflict], threshold: float = 0
 
 @dataclass
 class SystemResult:
+    # 一个系统在一个用例上的结果
     system: str
     case: str
     predicted: set[Conflict] = field(default_factory=set)
@@ -156,17 +176,24 @@ def _doc_ids(case: Case, ids) -> Conflict:
     return frozenset(i for i in ids if i in case.items)  # 去掉推测假设等文档之外的编号
 
 
+# ---- 各系统的预测函数：输入用例（和需求模型），输出报告的冲突集合
+
+# reqcheck：工具的默认流程（场景搜索 + 继续搜索）
 def predict_scene_search(case: Case, spec: Spec) -> set[Conflict]:
     report = Checker(spec).run("cegis")
     return {_doc_ids(case, cs.ids) for c in report.conflicts for cs in c.sets}
 
 
+# reqcheck-enum：穷举最小冲突子集（不会因继续搜索的排除区域而漏报）
 def predict_enumeration(case: Case, spec: Spec) -> set[Conflict]:
     return {_doc_ids(case, s) for s in minimal_conflicts(spec)}
 
 
 def predict_sat_only(case: Case, spec: Spec) -> set[Conflict]:
     """消融：用整体可满足性检查代替场景搜索——整组约束可满足就报告“无冲突”，否则报告整体的最小不可满足子集。"""
+    # 这是“普通可满足性检查”的做法：把所有需求放在一起问一次“能否同时满足”。
+    # 场景冲突只在部分输入下出现（如低车速时 R1、R2 都能满足），整体总是可满足的，所以几乎什么都报不出来，
+    # 评估中它的召回率为 0，说明场景冲突定义是必要的
     c = Compiled(spec)
     s = z3.Solver()
     s.add(c.domain(), *c.output_ranges(c.y))
@@ -184,6 +211,7 @@ def predict_sat_only(case: Case, spec: Spec) -> set[Conflict]:
     return {_doc_ids(case, core)}
 
 
+# 对照组 LLM 的输出格式（Pydantic 类会导出为 schema 发给 LLM，所以只用 # 注释）
 class DocConflict(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ids: list[str] = Field(min_length=1)
@@ -201,6 +229,7 @@ class PairVerdict(BaseModel):
     reason: str
 
 
+# llm-doc 对照组：LLM 一次读入整篇文档，列出冲突
 def predict_llm_doc(case: Case, client: LLMClient) -> set[Conflict]:
     ids = {it.id for it in split_document(case.doc)}
 
@@ -213,6 +242,7 @@ def predict_llm_doc(case: Case, client: LLMClient) -> set[Conflict]:
     return {_doc_ids(case, c.ids) for c in r.conflicts}
 
 
+# llm-pair 对照组：对每一对条目单独问 LLM 是否冲突。只能发现两两冲突，涉及三条及以上的冲突必然漏报
 def predict_llm_pair(case: Case, client: LLMClient) -> set[Conflict]:
     items = split_document(case.doc)
     pred: set[Conflict] = set()
@@ -235,6 +265,7 @@ def predict_llm_pair(case: Case, client: LLMClient) -> set[Conflict]:
 # ---------------------------------------------------------------- 流水线质量（RQ2）
 
 
+# M2 条目分类的正确率：返回（正确数，总数，错误明细）
 def classification_accuracy(case: Case, analysis: Analysis) -> tuple[int, int, list[str]]:
     got = {}
     for r in analysis.spec.requirements:
@@ -246,10 +277,13 @@ def classification_accuracy(case: Case, analysis: Analysis) -> tuple[int, int, l
     return len(case.items) - len(wrong), len(case.items), wrong
 
 
+# ---- 变量对齐：LLM 起的变量名与标准模型不同（如 velocity 对 speed），比较翻译之前要先把它们对应起来
+
 def _type_class(t: str) -> str:
     return "num" if t in ("int", "real") else t
 
 
+# LLM 变量 v 与标准变量 g 的匹配得分：类别或类型不同为 0；同名 3 分；有相同叫法 2 分；否则按叫法的子串重合程度给 0–1 分
 def _align_score(v, g) -> float:
     if v.kind != g.kind or _type_class(v.type) != _type_class(g.type):
         return 0.0
@@ -286,9 +320,11 @@ def split_terms(llm: Spec, gold: Spec) -> dict[str, list[str]]:
     return {g: vs for g, vs in inv.items() if len(vs) > 1}
 
 
+# 把需求中的变量名按对齐结果换成标准模型的变量名；有变量对不上时返回 None
 def _rename(r: Requirement, mapping: dict[str, str]) -> Optional[Requirement]:
     missing = []
 
+    # 在需求的 JSON 字典上递归遍历，替换所有 {"op": "var"} 节点中的名字
     def walk(node):
         if isinstance(node, dict):
             if node.get("op") == "var":
@@ -315,6 +351,7 @@ def translation_accuracy(case: Case, analysis: Analysis) -> dict:
     gvars = {**gc.x, **gc.y}
     bools = {v.name for v in case.gold_spec.variables if v.type == "bool"}
 
+    # 与 verify.compare_samples 相同的思路：不存在取值使两个公式真假不同，即为等价
     def equivalent(f) -> bool:
         s = z3.Solver()
         s.set("timeout", 10_000)
@@ -365,6 +402,7 @@ def translation_accuracy(case: Case, analysis: Analysis) -> dict:
 
 # ---------------------------------------------------------------- 运行与报告
 
+# 全部可评估的系统：命令行 --systems 参数中的名字 → 报告中显示的名称
 SYSTEMS = {
     "reqcheck": "ReqCheck（场景搜索 + 继续搜索）",
     "reqcheck-enum": "ReqCheck + 穷举最小冲突子集",
@@ -376,16 +414,18 @@ SYSTEMS = {
     "ablate-smt": "消融：直接输出 SMT-LIB（+ 穷举）",
 }
 
+# 这些系统要先跑一遍 ReqCheck 流水线（M1–M4）得到需求模型
 NEEDS_ANALYSIS = ("reqcheck", "reqcheck-enum", "sat-only", "ablate-noterms", "ablate-smt")
 
 
+# translation_accuracy 只用到 analysis.spec；消融实验没有完整的 Analysis，用这个小类包一下
 @dataclass
 class _SpecOnly:
     spec: Spec
 
 
 def run(cases: list[Case], systems: list[str], client: Optional[LLMClient], samples: int = 3,
-        progress: Optional[Callable[[str], None]] = None) -> tuple[list[SystemResult], list[str]]:
+        progress: Optional[Callable[[str], None]] = None, tests: bool = True) -> tuple[list[SystemResult], list[str]]:
     """返回（结果，待回答请求）。有待回答请求时，依赖它们的系统不出结果，其余照常。"""
     say = progress or (lambda _m: None)
     results: list[SystemResult] = []
@@ -395,7 +435,7 @@ def run(cases: list[Case], systems: list[str], client: Optional[LLMClient], samp
         if any(s in systems for s in NEEDS_ANALYSIS):
             say(f"{case.name}：ReqCheck 流水线")
             try:
-                analysis = analyze(case.doc, client, samples=samples)
+                analysis = analyze(case.doc, client, samples=samples, tests=tests)
             except PendingLLM as p:
                 pending += p.keys
         for system in systems:
@@ -450,6 +490,7 @@ def _fmt(s: Score) -> str:
     return f"{s.precision:.2f} / {s.recall:.2f} / {s.f1:.2f}"
 
 
+# 生成 Markdown 评估报告：严格匹配、宽松匹配、按冲突类型的召回率、干扰项误报、流水线质量、逐用例明细
 def render_markdown(cases: list[Case], results: list[SystemResult]) -> str:
     by_case = {c.name: c for c in cases}
     systems = [s for s in SYSTEMS if any(r.system == s for r in results)]
@@ -555,11 +596,13 @@ def render_markdown(cases: list[Case], results: list[SystemResult]) -> str:
     return "\n".join(lines)
 
 
+# 条目编号的排序键：R2 排在 R10 前面（按“字母前缀 + 数字大小”排序，而不是按字符串排序）
 def _idkey(i: str):
     digits = "".join(ch for ch in i if ch.isdigit())
     return (i.rstrip("0123456789"), int(digits) if digits else 0)
 
 
+# 保存 results.json（原始结果）和 report.md（报告）
 def save_results(results: list[SystemResult], cases: list[Case], out: str | Path) -> None:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)

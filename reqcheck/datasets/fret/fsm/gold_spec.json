@@ -1,0 +1,663 @@
+{
+ "variables": [
+  {
+   "name": "standby",
+   "kind": "input",
+   "type": "bool",
+   "synonyms": [],
+   "source": "document"
+  },
+  {
+   "name": "apfail",
+   "kind": "input",
+   "type": "bool",
+   "synonyms": [],
+   "source": "document"
+  },
+  {
+   "name": "good",
+   "kind": "input",
+   "type": "bool",
+   "synonyms": [],
+   "source": "document"
+  },
+  {
+   "name": "limits",
+   "kind": "input",
+   "type": "bool",
+   "synonyms": [],
+   "source": "document"
+  },
+  {
+   "name": "request",
+   "kind": "input",
+   "type": "bool",
+   "synonyms": [],
+   "source": "document"
+  },
+  {
+   "name": "supported",
+   "kind": "input",
+   "type": "bool",
+   "synonyms": [],
+   "source": "document"
+  },
+  {
+   "name": "mode",
+   "kind": "input",
+   "type": "bool",
+   "synonyms": [],
+   "source": "document"
+  },
+  {
+   "name": "state",
+   "kind": "input",
+   "type": "enum",
+   "enum_values": [
+    "transition",
+    "nominal",
+    "maneuver",
+    "standby"
+   ],
+   "synonyms": [
+    "current autopilot state"
+   ],
+   "source": "document"
+  },
+  {
+   "name": "senstate",
+   "kind": "input",
+   "type": "enum",
+   "enum_values": [
+    "nominal",
+    "transition",
+    "fault"
+   ],
+   "synonyms": [
+    "current sensor state"
+   ],
+   "source": "document"
+  },
+  {
+   "name": "next_state",
+   "kind": "output",
+   "type": "enum",
+   "enum_values": [
+    "transition",
+    "nominal",
+    "maneuver",
+    "standby"
+   ],
+   "synonyms": [
+    "next autopilot state"
+   ],
+   "source": "document"
+  },
+  {
+   "name": "next_senstate",
+   "kind": "output",
+   "type": "enum",
+   "enum_values": [
+    "nominal",
+    "transition",
+    "fault"
+   ],
+   "synonyms": [
+    "next sensor state"
+   ],
+   "source": "document"
+  },
+  {
+   "name": "pullup",
+   "kind": "output",
+   "type": "bool",
+   "synonyms": [],
+   "source": "document"
+  }
+ ],
+ "assumptions": [],
+ "requirements": [
+  {
+   "id": "FSM1",
+   "text": "Exceeding sensor limits shall latch an autopilot pullup when the pilot is not in control (not standby) and the system is supported without failures (not apfail).",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "var",
+      "name": "limits"
+     },
+     {
+      "op": "not",
+      "arg": {
+       "op": "var",
+       "name": "standby"
+      }
+     },
+     {
+      "op": "not",
+      "arg": {
+       "op": "var",
+       "name": "apfail"
+      }
+     },
+     {
+      "op": "var",
+      "name": "supported"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "var",
+    "name": "pullup"
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM2",
+   "text": "The autopilot shall change states from TRANSITION to STANDBY when the pilot is in control (standby).",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "state"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "transition"
+      }
+     },
+     {
+      "op": "var",
+      "name": "standby"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_state"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "standby"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM3",
+   "text": "The autopilot shall change states from TRANSITION to NOMINAL when the system is supported and sensor data is good.",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "state"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "transition"
+      }
+     },
+     {
+      "op": "var",
+      "name": "good"
+     },
+     {
+      "op": "var",
+      "name": "supported"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_state"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "nominal"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM4",
+   "text": "The autopilot shall change states from NOMINAL to MANEUVER when the sensor data is not good.",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "state"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "nominal"
+      }
+     },
+     {
+      "op": "not",
+      "arg": {
+       "op": "var",
+       "name": "good"
+      }
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_state"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "maneuver"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM5",
+   "text": "The autopilot shall change states from NOMINAL to STANDBY when the pilot is in control (standby).",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "state"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "nominal"
+      }
+     },
+     {
+      "op": "var",
+      "name": "standby"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_state"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "standby"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM6",
+   "text": "The autopilot shall change states from MANEUVER to STANDBY when the pilot is in control (standby) and sensor data is good.",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "state"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "maneuver"
+      }
+     },
+     {
+      "op": "var",
+      "name": "standby"
+     },
+     {
+      "op": "var",
+      "name": "good"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_state"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "standby"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM7",
+   "text": "The autopilot shall change states from PULLUP to TRANSITION when the system is supported and sensor data is good.",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "state"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "maneuver"
+      }
+     },
+     {
+      "op": "var",
+      "name": "supported"
+     },
+     {
+      "op": "var",
+      "name": "good"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_state"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "transition"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM8",
+   "text": "The autopilot shall change states from STANDBY to TRANSITION when the pilot is not in control (not standby).",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "state"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "standby"
+      }
+     },
+     {
+      "op": "not",
+      "arg": {
+       "op": "var",
+       "name": "standby"
+      }
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_state"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "transition"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM9",
+   "text": "The autopilot shall change states from STANDBY to MANEUVER when a failure occurs (apfail).",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "state"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "standby"
+      }
+     },
+     {
+      "op": "var",
+      "name": "apfail"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_state"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "maneuver"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM10",
+   "text": "The sensor shall change states from NOMINAL to FAULT when limits are exceeded.",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "senstate"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "nominal"
+      }
+     },
+     {
+      "op": "var",
+      "name": "limits"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_senstate"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "fault"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM11",
+   "text": "The sensor shall change states from NOMINAL to TRANSITION when the autopilot is not requesting support (not request).",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "senstate"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "nominal"
+      }
+     },
+     {
+      "op": "not",
+      "arg": {
+       "op": "var",
+       "name": "request"
+      }
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_senstate"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "transition"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM12",
+   "text": "The sensor shall change states from FAULT to TRANSITION when the autopilot is not requesting support (not request) and limits are not exceeded (not limits).",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "senstate"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "fault"
+      }
+     },
+     {
+      "op": "not",
+      "arg": {
+       "op": "var",
+       "name": "request"
+      }
+     },
+     {
+      "op": "not",
+      "arg": {
+       "op": "var",
+       "name": "limits"
+      }
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_senstate"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "transition"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  },
+  {
+   "id": "FSM13",
+   "text": "The sensor shall change states from TRANSITION to NOMINAL when the autopilot is requesting support (request) and the autopilot reports the correct active mode (mode).",
+   "pattern": "conditional",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "==",
+      "lhs": {
+       "op": "var",
+       "name": "senstate"
+      },
+      "rhs": {
+       "op": "const",
+       "value": "transition"
+      }
+     },
+     {
+      "op": "var",
+      "name": "request"
+     },
+     {
+      "op": "var",
+      "name": "mode"
+     }
+    ]
+   },
+   "modality": "shall",
+   "response": {
+    "op": "==",
+    "lhs": {
+     "op": "var",
+     "name": "next_senstate"
+    },
+    "rhs": {
+     "op": "const",
+     "value": "nominal"
+    }
+   },
+   "status": "formalized",
+   "issues": []
+  }
+ ]
+}
