@@ -1,0 +1,65 @@
+{
+ "items": {
+  "FSM1": "requirement",
+  "FSM2": "requirement",
+  "FSM3": "requirement",
+  "FSM4": "requirement",
+  "FSM5": "requirement",
+  "FSM6": "requirement",
+  "FSM7": "requirement",
+  "FSM8": "requirement",
+  "FSM9": "requirement",
+  "FSM10": "requirement",
+  "FSM11": "requirement",
+  "FSM12": "requirement",
+  "FSM13": "requirement"
+ },
+ "conflicts": [
+  {
+   "ids": [
+    "FSM2",
+    "FSM3"
+   ],
+   "types": [
+    "direct"
+   ]
+  },
+  {
+   "ids": [
+    "FSM4",
+    "FSM5"
+   ],
+   "types": [
+    "direct"
+   ]
+  },
+  {
+   "ids": [
+    "FSM6",
+    "FSM7"
+   ],
+   "types": [
+    "direct"
+   ]
+  },
+  {
+   "ids": [
+    "FSM8",
+    "FSM9"
+   ],
+   "types": [
+    "direct"
+   ]
+  },
+  {
+   "ids": [
+    "FSM10",
+    "FSM11"
+   ],
+   "types": [
+    "direct"
+   ]
+  }
+ ],
+ "distractors": []
+}
